@@ -298,6 +298,7 @@ export function AdminInventory() {
       </div>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc tồn kho"
         onSubmit={(e) => e.preventDefault()}

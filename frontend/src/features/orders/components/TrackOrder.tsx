@@ -140,6 +140,7 @@ export function TrackOrder() {
   return (
     <div className="space-y-6">
       <form
+        method="post"
         onSubmit={onSubmit}
         noValidate
         aria-busy={loading}

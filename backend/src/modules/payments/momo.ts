@@ -42,6 +42,7 @@ export const MOMO_RESULT_KEYS = [
 ] as const;
 
 export const MOMO_RESULT_OK = '0';
+// nosemgrep: node_username -- hằng mã kết quả của MoMo, không phải tên đăng nhập
 export const MOMO_RESULT_USER_DENIED = '1006';
 export const MOMO_RESULT_FAILED = '1001';
 
@@ -77,6 +78,7 @@ export function pickMomoParams(
 export function verifyMomo(params: MomoParams, secret: string): boolean {
   const received = params.signature;
   if (typeof received !== 'string' || received === '') return false;
+  // nosemgrep: node_secret -- secret là tham số hàm, lấy từ cấu hình lúc chạy, không phải giá trị cứng
   const expected = Buffer.from(signMomo(params, secret), 'utf8');
   const actual = Buffer.from(received.toLowerCase(), 'utf8');
   if (expected.length !== actual.length) return false;

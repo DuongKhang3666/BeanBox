@@ -194,7 +194,7 @@ function PasswordStep({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+    <form method="post" onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       <p className="text-sm text-coffee-800">
         Bạn cần có ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator,
         Authy, ...). Nhập mật khẩu hiện tại để bắt đầu.
@@ -266,7 +266,7 @@ function ScanStep({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+    <form method="post" onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-coffee-800">
         <li>Mở ứng dụng xác thực và chọn thêm tài khoản mới.</li>
         <li>Quét mã QR bên dưới, hoặc chọn nhập khóa thủ công.</li>
@@ -476,7 +476,7 @@ function ManageStep({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
+    <form method="post" onSubmit={submit} noValidate className="space-y-4" aria-busy={busy}>
       <p className="text-sm text-coffee-800">
         {disabling
           ? "Tắt xác thực 2 lớp sẽ đăng xuất các thiết bị khác. Nhập mật khẩu và một mã để xác nhận."

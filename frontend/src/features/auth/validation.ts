@@ -2,6 +2,7 @@
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 72;
+// nosemgrep: node_password -- chuỗi gợi ý hiển thị cho người dùng, không phải mật khẩu
 export const PASSWORD_HINT = "Từ 8 đến 72 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.";
 export const EMAIL_MAX = 254;
 

@@ -54,7 +54,13 @@ export function ForgotPasswordForm() {
       title="Quên mật khẩu"
       description="Nhập email đăng ký, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu."
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={submitting}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4"
+        aria-busy={submitting}
+      >
         <FormError>{formError}</FormError>
         <FormNotice>{message}</FormNotice>
         <TextField

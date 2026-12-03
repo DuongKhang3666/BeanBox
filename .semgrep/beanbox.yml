@@ -1,0 +1,106 @@
+# Quy tắc riêng của BeanBox (D-087). Kiểm bằng: semgrep --test .semgrep/
+# Mỗi quy tắc khớp cách code dự án viết: Prisma `$queryRaw` tagged template, jose `jwtVerify`,
+# logger pino, JSON-LD qua `serializeJsonLd`. Thêm quy tắc mới phải có ca `ruleid:` và `ok:` trong beanbox.ts.
+rules:
+  - id: beanbox-prisma-raw-unsafe
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      `$queryRawUnsafe`/`$executeRawUnsafe` nhận chuỗi SQL thường nên dễ bị SQL injection.
+      Dùng tagged template `$queryRaw`...`` (tham số hóa) và `Prisma.join`/`Prisma.sql` khi cần ghép.
+    pattern-either:
+      - pattern: $DB.$queryRawUnsafe(...)
+      - pattern: $DB.$executeRawUnsafe(...)
+    paths:
+      exclude:
+        # Công cụ dev chạy tay vào DB demo/tạm (có guard ở demoDbGuard.ts): tham số số nguyên đã kiểm
+        # (intArg), chuỗi qua lit() nhân đôi dấu nháy; không nhận dữ liệu từ request. Xem D-087.
+        - '**/generate-demo-orders.ts'
+        # Chỉ dùng tham số vị trí ($1, $2) cho giá trị; chuỗi SQL là hằng.
+        - '**/load-order-concurrency.ts'
+    metadata:
+      category: security
+      cwe: 'CWE-89: SQL Injection'
+      owasp: 'A05:2025 - Injection'
+      asvs: V1.2.4
+
+  - id: beanbox-redirect-user-input
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      `res.redirect` với giá trị lấy từ request gây open redirect. Chỉ chuyển hướng tới đường dẫn
+      cố định hoặc giá trị đã kiểm theo danh sách cho phép.
+    mode: taint
+    pattern-sources:
+      - pattern: req.query
+      - pattern: req.body
+      - pattern: req.params
+      - pattern: req.headers
+    pattern-sinks:
+      - pattern: $RES.redirect(...)
+    metadata:
+      category: security
+      cwe: 'CWE-601: Open Redirect'
+      owasp: 'A01:2025 - Broken Access Control'
+
+  - id: beanbox-log-raw-request
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Không ghi log nguyên `req.headers`/`req.body`: chứa Authorization, cookie, mật khẩu, SĐT. Ghi
+      từng trường đã chọn (ví dụ `requestId`, `userId`).
+    patterns:
+      - pattern-either:
+          - pattern: $LOGGER.$LEVEL(..., req.headers, ...)
+          - pattern: $LOGGER.$LEVEL(..., req.body, ...)
+          - pattern: "$LOGGER.$LEVEL({ ..., $K: req.headers, ... }, ...)"
+          - pattern: "$LOGGER.$LEVEL({ ..., $K: req.body, ... }, ...)"
+      - metavariable-regex:
+          metavariable: $LOGGER
+          regex: ^(logger|log|console|req\.log)$
+    metadata:
+      category: security
+      cwe: 'CWE-532: Insertion of Sensitive Information into Log File'
+      owasp: 'A09:2025 - Security Logging & Alerting Failures'
+      asvs: V16.2.5
+
+  - id: beanbox-jwt-verify-without-algorithms
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Xác thực JWT phải chỉ định `algorithms` (ví dụ `['HS256']`) để chặn tấn công đổi thuật toán
+      (`none`, RS/HS nhầm lẫn).
+    patterns:
+      - pattern-either:
+          - pattern: jwtVerify($T, $K)
+          - pattern: "jwtVerify($T, $K, { ... })"
+          - pattern: jwt.verify($T, $K)
+          - pattern: "jwt.verify($T, $K, { ... })"
+          - pattern: "jwt.verify($T, $K, { ... }, $CB)"
+      - pattern-not: "jwtVerify($T, $K, { ..., algorithms: $A, ... })"
+      - pattern-not: "jwt.verify($T, $K, { ..., algorithms: $A, ... })"
+      - pattern-not: "jwt.verify($T, $K, { ..., algorithms: $A, ... }, $CB)"
+    metadata:
+      category: security
+      cwe: 'CWE-347: Improper Verification of Cryptographic Signature'
+      owasp: 'A08:2025 - Software or Data Integrity Failures'
+      asvs: V9.1.1
+
+  - id: beanbox-no-child-process
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Backend không được gọi lệnh hệ điều hành (V1.2.5). Nếu thật sự cần, ghi quyết định rồi thêm
+      `// nosemgrep: beanbox-no-child-process -- <lý do>`.
+    pattern-either:
+      - pattern: import $X from 'child_process'
+      - pattern: "import $X from 'node:child_process'"
+      - pattern: "import { ... } from 'child_process'"
+      - pattern: "import { ... } from 'node:child_process'"
+      - pattern: require('child_process')
+      - pattern: "require('node:child_process')"
+    metadata:
+      category: security
+      cwe: 'CWE-78: OS Command Injection'
+      owasp: 'A05:2025 - Injection'
+      asvs: V1.2.5

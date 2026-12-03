@@ -1,0 +1,29 @@
+# Cấu hình ZAP baseline (D-088). Định dạng zap-baseline: <pluginId><TAB><IGNORE|WARN|FAIL><TAB><lý do>
+# Quy tắc: luật bị động mức High/Medium của ZAP 2.17.1 mặc định FAIL; WARN/IGNORE chỉ khi đã phân loại và có lý do dẫn tới D-xxx hoặc docs/security.md.
+# CI chạy zap-baseline.py -I: WARN hiện trong báo cáo nhưng không làm job đỏ; FAIL làm job đỏ. Luật không liệt kê ở đây mặc định WARN.
+
+2	FAIL	Private IP Disclosure: Medium/High, chưa có ngoại lệ
+3	FAIL	Session ID in URL Rewrite: Medium/High, chưa có ngoại lệ
+10003	FAIL	Vulnerable JS Library (Retire.js): Medium/High, chưa có ngoại lệ
+10020	FAIL	Thiếu chống clickjacking (đã có X-Frame-Options và frame-ancestors, T-31): Medium/High, chưa có ngoại lệ
+10028	FAIL	Off-site Redirect (open redirect): Medium/High, chưa có ngoại lệ
+10033	FAIL	Directory Browsing: Medium/High, chưa có ngoại lệ
+10038	FAIL	Thiếu header CSP (storefront và admin đều có CSP, D-040): Medium/High, chưa có ngoại lệ
+10040	FAIL	Trang HTTPS chứa mixed content: Medium/High, chưa có ngoại lệ
+10041	FAIL	Form HTTPS gửi sang HTTP: Medium/High, chưa có ngoại lệ
+10062	FAIL	PII Disclosure: Medium/High, chưa có ngoại lệ
+10098	FAIL	Cross-Domain Misconfiguration (CORS rộng, T-27): Medium/High, chưa có ngoại lệ
+10099	FAIL	Source Code Disclosure: Medium/High, chưa có ngoại lệ
+10105	FAIL	Weak Authentication Method: Medium/High, chưa có ngoại lệ
+20020	FAIL	Server Side Technology Version with Known Vulnerabilities: Medium/High, chưa có ngoại lệ
+90001	FAIL	Insecure JSF ViewState: Medium/High, chưa có ngoại lệ
+90002	FAIL	Java Serialization Object: Medium/High, chưa có ngoại lệ
+90022	FAIL	Application Error Disclosure (lộ stack trace, V16.5.1): Medium/High, chưa có ngoại lệ
+
+# --- Đã phân loại (docs/security.md §6 và D-088) ---
+10055	WARN	CSP (bốn kiểu cảnh báo cùng mã): script-src và style-src unsafe-inline của storefront là rủi ro đã chấp nhận (D-040, D-045 mục 6c, security.md §6 (c)); worker-src không khai báo ở admin vẫn rơi về script-src/default-src 'self'. Giữ WARN để thấy thay đổi CSP; nội dung CSP được cố định bằng csp.test.ts và e2e/csp.spec.ts
+90004	IGNORE	COEP/COOP/CORP (cô lập tiến trình chống Spectre): storefront không dùng SharedArrayBuffer; COEP require-corp sẽ chặn iframe Turnstile và ảnh ngoài (D-088, security.md §6 (l))
+10019	IGNORE	Content-Type thiếu ở phản hồi 308 (bỏ dấu / cuối) của Next.js, không có thân (D-088)
+10049	IGNORE	Thông tin cache (Non-Storable/Storable): Cache-Control đặt chủ ý, no-store cho trang riêng tư và s-maxage cho trang công khai (D-045 mục 6h, D-075)
+120000	IGNORE	localStorage: ba khóa, bb_compare_v1 (slug sản phẩm so sánh), bb_has_session (cờ '1', không phải token) và bb_cart_token (token giỏ khách, đọc được nếu có XSS, cùng mức rủi ro với access token trong bộ nhớ); không có mật khẩu, access/refresh token hay dữ liệu cá nhân (security.md §6 (f) và (m))
+10202	IGNORE	Form HTML (liên hệ) không có token CSRF: form gửi bằng fetch JSON kèm Bearer ở bộ nhớ, API không xác thực bằng cookie ngoại trừ /auth/refresh và /auth/logout đã kiểm Origin (T-26, V3.5.2, D-045, D-086). POST gốc vào trang Next không xử lý dữ liệu (D-088)

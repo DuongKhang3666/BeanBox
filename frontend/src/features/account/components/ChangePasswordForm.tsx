@@ -75,7 +75,7 @@ export function ChangePasswordForm() {
 
   return (
     <Section title="Đổi mật khẩu" headingId="account-password">
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={saving}>
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={saving}>
         <FormError>{formError}</FormError>
         <FormNotice>{notice}</FormNotice>
         <PasswordField

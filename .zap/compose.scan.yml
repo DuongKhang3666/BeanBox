@@ -1,0 +1,13 @@
+# Override CHỈ cho quét chủ động ZAP (D-088). KHÔNG dùng cho demo thường hay CI.
+# Nâng giới hạn tốc độ để ZAP gửi hàng nghìn request không bị 429 làm sai kết quả. Mọi giá trị khác giữ nguyên
+# docker-compose.demo.yml (cổng 3300/8026, secret demo, DB riêng của project compose).
+#   docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml -p beanbox-w6-zapscan up -d --build --wait
+services:
+  backend:
+    environment:
+      GENERAL_RATE_LIMIT_PER_MIN: '1000000'
+      AUTH_RATE_LIMIT_PER_MIN: '100000'
+      ORDER_RATE_LIMIT_PER_MIN: '100000'
+      COUPON_RATE_LIMIT_PER_MIN: '100000'
+      QUOTE_RATE_LIMIT_PER_MIN: '100000'
+      EXPORT_RATE_LIMIT_PER_MIN: '100000'

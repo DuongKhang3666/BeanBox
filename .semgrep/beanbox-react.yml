@@ -1,0 +1,16 @@
+# Quy tắc React/Next của BeanBox (D-087). Test: .semgrep/beanbox-react.tsx
+rules:
+  - id: beanbox-dangerously-set-inner-html
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      `dangerouslySetInnerHTML` chỉ được dùng với `serializeJsonLd(...)` (JSON-LD, đã thay "<"
+      bằng <; xem frontend/src/components/seo/JsonLd.tsx). Giá trị khác có thể gây XSS.
+    patterns:
+      - pattern: '<$EL ... dangerouslySetInnerHTML={{ __html: $X }} />'
+      - pattern-not: '<$EL ... dangerouslySetInnerHTML={{ __html: serializeJsonLd(...) }} />'
+    metadata:
+      category: security
+      cwe: 'CWE-79: Cross-site Scripting'
+      owasp: 'A05:2025 - Injection'
+      asvs: V1.2.1

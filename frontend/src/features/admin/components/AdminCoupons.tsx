@@ -259,6 +259,7 @@ export function AdminCoupons() {
       </div>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc mã giảm giá"
         onSubmit={(e) => e.preventDefault()}

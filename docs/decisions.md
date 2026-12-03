@@ -89,6 +89,9 @@
 - [D-083 E2E mobile 390 px, smoke WebKit, warm-up khởi động nguội, đo tải đặt hàng đồng thời](#d-083-e2e-mobile-390-px-smoke-webkit-warm-up-khởi-động-nguội-đo-tải-đặt-hàng-đồng-thời)
 - [D-084 Seed "nhiều" cho demo/dev (`seed:rich`)](#d-084-seed-nhiều-cho-demodev-seedrich)
 - [D-085 Mở lại dự án cho Đợt 6 – Bảo mật](#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật)
+- [D-086 Bảng phân loại route tường minh và test IDOR/CSRF (Đợt 6, bước 2 E)](#d-086-bảng-phân-loại-route-tường-minh-và-test-idorcsrf-đợt-6-bước-2-e)
+- [D-087 SAST bằng Semgrep CE (Đợt 6, bước 2 C)](#d-087-sast-bằng-semgrep-ce-đợt-6-bước-2-c)
+- [D-088 DAST bằng OWASP ZAP (Đợt 6, bước 2 D)](#d-088-dast-bằng-owasp-zap-đợt-6-bước-2-d)
 
 ---
 
@@ -1423,7 +1426,7 @@
 ## D-085 Mở lại dự án cho Đợt 6 – Bảo mật
 
 - **Ngày:** 2026-12-03 · **Người chốt:** Chủ dự án
-- **Trạng thái:** Áp dụng. Đợt 6 đang chạy: bước 1 (chỉ tài liệu) đã xong, bước 2 và 3 chưa làm.
+- **Trạng thái:** Áp dụng. Đợt 6 đang chạy: bước 1 (chỉ tài liệu) đã xong, bước 2 phần C (D-087), D (D-088) và E (D-086) xong; bước 3 chưa làm.
 - **Bối cảnh:** Dự án được ghi là hoàn thiện và chỉ bảo trì khi đóng roadmap (Đợt 5, D-083, 2026-11-23). Rà soát D-045 (2026-11-20) là lần duy nhất xem bảo mật có hệ thống, trước nhiều thay đổi lớn (2FA, xóa/xuất tài khoản, nhập CSV, mua lại, cổng giả...). Chủ dự án quyết định mở lại để làm một đợt bảo mật có chuẩn tham chiếu và có bằng chứng, phục vụ portfolio.
 - **Quyết định:**
   1. **Ba bước tuần tự.** Bước 1 (chỉ tài liệu, không sửa mã/test/CI): [`security.md`](security.md) gồm threat model STRIDE, bảng kiểm ASVS, ánh xạ Top 10, rủi ro chấp nhận, danh sách khoảng trống. Bước 2: (C) SAST Semgrep, (D) DAST ZAP baseline, (E) test ma trận phân quyền chống hồi quy, gồm cả IDOR cho route Đợt 2–4. Bước 3: (G) sự kiện xác thực vào audit, (H) siết container, (I) chặn mật khẩu phổ biến, (J) mã hóa lại ảnh bằng sharp, (K) chuỗi cung ứng (`npm audit` mức high ở phụ thuộc production chặn CI, Trivy chặn CRITICAL có bản vá, SBOM, `SECURITY.md`, quy trình ngoại lệ có hạn), (F) fuzz đầu vào với seed cố định.
@@ -1437,3 +1440,82 @@
   - Bước 2 và 3 có thể đổi mã và CI (ví dụ `passwordSchema`, `auth.service.ts`, compose, workflow); mỗi thay đổi phải có test và cập nhật `security.md`, không đổi hợp đồng API nếu không nêu rõ.
   - Các phát hiện PH-xx cần chủ dự án quyết: sửa ở bước 3 hay chấp nhận có ghi quyết định.
 - **Docs bị ảnh hưởng:** `security.md` (mới), `README.md`, `overview.md` (trạng thái và bảng lịch sử), `roadmap-next.md` (trạng thái), `testing.md` (trỏ tới `security.md`), `architecture.md` (liên kết).
+
+## D-086 Bảng phân loại route tường minh và test IDOR/CSRF (Đợt 6, bước 2 E)
+
+- **Ngày:** 2026-12-03 · **Người chốt:** Tech Lead (giao việc), Full-stack Developer (chi tiết)
+- **Trạng thái:** Áp dụng. Chỉ đổi test và tài liệu; không đổi mã ứng dụng hay hợp đồng API.
+- **Bối cảnh:** Ma trận phân quyền cũ (`securityAuthz.integration.test.ts`, D-020) coi mọi route chưa khai báo là "phải trả 401". Route mới quên phân loại nên có thể lọt (ví dụ route công khai mới vẫn trả 200 sẽ chỉ báo đỏ nếu may mắn), danh sách khai báo không phân biệt Staff với "mặc định", và `/mock-gateway/*` không bao giờ được liệt kê vì `createApp` không bật cờ cổng giả (D-060). Route Đợt 2–4 chưa có test chéo người dùng.
+- **Quyết định:**
+  1. **Bảng `CLASSES` tường minh, 7 lớp:** `PUBLIC`, `OPTIONAL_AUTH`, `AUTH`, `STAFF`, `ADMIN`, `COOKIE_ORIGIN`, `SIGNED` (webhook, IPN, return, cổng giả; xác thực bằng chữ ký). Route phát hiện được mà chưa phân loại, mục trong bảng không còn route, hoặc route nằm ở hai lớp, đều làm test đỏ với danh sách route cụ thể. Hàm đối chiếu `diffClassification` có test mô phỏng riêng để chính cơ chế báo lỗi cũng được kiểm. Ràng buộc vị trí: `/admin/*` chỉ ở lớp `STAFF`/`ADMIN`; `STAFF`/`ADMIN` chỉ ở `/admin` hoặc `/me/2fa`; `PUBLIC`/`OPTIONAL_AUTH` không ở `/admin`, `/me`; `/mock-gateway/*` phải là `SIGNED`. Hành vi kiểm theo lớp: ẩn danh và token sai -> 401 (AUTH/STAFF/ADMIN; OPTIONAL_AUTH chỉ token sai), CUSTOMER -> 403 ở STAFF/ADMIN, STAFF -> 403 ở ADMIN, vai trò đúng không bị 401/403/5xx, `COOKIE_ORIGIN` -> 403 `INVALID_ORIGIN`, `SIGNED` thiếu/sai chữ ký -> bị từ chối (4xx hoặc IPN VNPay `RspCode 97`), không bao giờ 5xx.
+  2. **Bật cổng giả trong test bằng đúng cơ chế sẵn có:** `createApp({ paymentConfig })` với `mocksEnabled: true` kèm cấu hình VNPay/MoMo giả và Stripe có webhook secret (cùng cách `paymentsDemo.integration.test.ts` dùng), không thêm biến môi trường hay cờ test mới. Route discovery lấy hợp của app mặc định và app bật cờ; test khẳng định đúng 2 route `mock-gateway` chỉ có khi bật cờ, và khi cờ tắt thì `POST/GET /mock-gateway/*` là 404. Có kiểm chữ ký giả trên giao dịch thật (VNPay + MoMo, kể cả IPN/return/Stripe webhook): bị từ chối và bản ghi `Order`/`Payment`/lịch sử không đổi; có đối chứng bằng tham số thật.
+  3. **`POST /payments/stripe/sync` giữ ở `PUBLIC`**, không phải `SIGNED`: route tự hỏi Stripe server-to-server theo `sessionId` và không tin dữ liệu từ client (§13.4).
+  4. **IDOR Đợt 2–4 ở file riêng `securityIdorWave2to4.integration.test.ts`** (không nhồi thêm vào file đã dài): chuyển khoản/VietQR, tạo thanh toán VNPay/MoMo giả, mã vận đơn và hành trình, mua lại, `/me/export`, `PATCH /me`, `DELETE /me`, 2FA (setup/disable/backup-codes/bước 2 đăng nhập/reset bởi admin), ghi chú nội bộ, in phiếu giao, xuất/nhập CSV. Mỗi khẳng định kiểm status theo contract, body không chứa dữ liệu (so sánh `error` với phản hồi của mã không tồn tại) và trạng thái DB không đổi; luôn có đối chứng đường hợp lệ để từ chối có ý nghĩa. Tạo thanh toán Stripe không có test chéo người dùng vì cần khóa Stripe thật để tới bước gọi mạng (các lớp phân quyền của route vẫn được ma trận kiểm).
+  5. **CSRF qua content-type "simple request":** test trong `securityHardening.integration.test.ts` gửi JSON hợp lệ dưới `text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data` từ origin lạ tới đăng ký, đăng nhập, thêm giỏ, đặt đơn, đổi mật khẩu và một route admin: luôn 4xx, không `Set-Cookie`, không `Access-Control-Allow-Origin`, dữ liệu và mật khẩu không đổi; `/auth/refresh`, `/auth/logout` với cookie hợp lệ + Origin lạ + content-type form -> 403 `INVALID_ORIGIN` và phiên không bị thu hồi.
+- **Kết quả:** không tìm thấy lỗ hổng (không rò dữ liệu, sai quyền, 5xx hay đổi trạng thái khi bị từ chối); không có thay đổi hành vi API. Ghi nhận không phải lỗi: `Access-Control-Allow-Credentials: true` vẫn xuất hiện với origin lạ (gói `cors`), vô hiệu vì thiếu `Allow-Origin`; `GET /orders/track` trả bản rút gọn cho đơn của tài khoản nếu đúng SĐT (đúng D-005: SĐT là bí mật tra cứu, có rate limit và khóa D-076).
+- **Hệ quả:** thêm route mới bắt buộc thêm một dòng vào `CLASSES` trong cùng thay đổi, nếu không CI đỏ (hướng dẫn ở `testing.md`). Thêm một file test mới, viết lại phần đầu `securityAuthz` và mở rộng `securityHardening`; thời gian chạy bộ backend tăng vài giây.
+- **Docs bị ảnh hưởng:** `security.md` (T-12, T-13, T-15, T-22, T-24, T-26, V3.5.x, V8.2.x, §8, số tổng kết; sửa V5.3.2, V1.2.3, T-29), `testing.md`, `decisions.md`.
+
+## D-087 SAST bằng Semgrep CE (Đợt 6, bước 2 C)
+
+- **Ngày:** 2026-12-04 · **Người chốt:** Tech Lead (giao việc), Full-stack Developer (chi tiết)
+- **Trạng thái:** Áp dụng. Job `sast` trong `.github/workflows/ci.yml` (chặn ở mức ERROR); chạy cục bộ bằng `sh .semgrep/scan.sh`.
+- **Bối cảnh:** `security.md` (bước 1) ghi "không có `$queryRawUnsafe`, `child_process`..." chỉ dựa trên `grep` một lần, không có gì giữ cho điều đó đúng về sau; không có SAST nào trong CI (T-42, V1.2.4, V1.2.5).
+- **Quyết định:**
+  1. **Công cụ:** Semgrep CE, image chính thức `semgrep/semgrep:1.187.0` ghim digest `sha256:0c8dfa7a...e062` (cùng kiểu Trivy ở D-067; Dependabot không cập nhật tham chiếu này, nâng tay). `--metrics=off`, không đăng nhập, không `semgrep ci`; chỉ tải rule công khai từ registry (`p/...`), mã nguồn không rời máy (chạy trong container, chép bằng `docker cp`).
+  2. **Bộ rule công khai** (mỗi tên đã kiểm bằng lệnh thật; tên không tồn tại cho exit 7): `p/owasp-top-ten`, `p/typescript`, `p/javascript`, `p/react`, `p/nextjs`, `p/nodejsscan`, `p/expressjs` (thay cho "tương đương Express"), `p/jwt`, `p/secrets`. Không dùng `p/security-audit` (trùng phần lớn, nhiều nhiễu).
+  3. **Rule riêng** `.semgrep/beanbox.yml` và `.semgrep/beanbox-react.yml`, kèm ca kiểm chú thích `ruleid:`/`ok:` ở `.semgrep/beanbox.ts` và `beanbox-react.tsx` (`sh .semgrep/scan.sh --test`, 6/6 qua): `beanbox-prisma-raw-unsafe` (cấm `$queryRawUnsafe`/`$executeRawUnsafe`), `beanbox-redirect-user-input` (taint từ `req.query|body|params|headers` tới `res.redirect`), `beanbox-log-raw-request` (logger/console nhận nguyên `req.headers`/`req.body`), `beanbox-jwt-verify-without-algorithms` (`jwtVerify`/`jwt.verify` thiếu `algorithms`), `beanbox-no-child-process` (V1.2.5), `beanbox-dangerously-set-inner-html` (chỉ cho phép `__html: serializeJsonLd(...)`). Tất cả mức ERROR.
+  4. **Phạm vi quét:** `backend/src`, `backend/scripts`, `backend/prisma`, `frontend/src`, `frontend/scripts`, `deploy`, `.github`, các file compose. **Không quét test** (`backend/tests`, `frontend/e2e`, `*.test.ts(x)`, `*.spec.ts`; ở `.semgrepignore` và cờ `--exclude`): test không vào image, chứa secret giả và payload tấn công cố ý (SQLi, XSS), một lần quét thử gồm cả test cho 149 phát hiện trong đó phần lớn là nhiễu kiểu này. Rủi ro: lỗi ở test không bị bắt; chấp nhận vì test không chạy ở production. Bỏ qua thêm: `backend/src/generated`, `.next`, `node_modules`, `coverage`, `dist`.
+  5. **Lọc báo động giả** (quét `backend/src`, `backend/scripts`, `backend/prisma`, `frontend/*`, `deploy`, `.github`, compose, không gồm test): trước lọc **34 ERROR, 18 WARNING, 7 INFO**; sau lọc **0 ERROR, 0 WARNING, 7 INFO**. Không có lỗ hổng thật ở phía mã ứng dụng. Chi tiết:
+
+     | Rule | Số | Phán xét | Xử lý |
+     | ---- | -- | -------- | ----- |
+     | `beanbox-prisma-raw-unsafe` ở `backend/scripts/generate-demo-orders.ts` và `load-order-concurrency.ts` | 25 | Giả (công cụ dev chạy tay vào DB demo/tạm có guard `demoDbGuard.ts`; số nguyên qua `intArg`, chuỗi qua `lit()` nhân đôi dấu nháy; script tải dùng tham số `$1`) | `paths.exclude` hai file này trong rule, có lý do trong YAML. Mã `src/` vẫn bị cấm |
+     | `gcm-no-tag-length` (`secretBox.ts`) | 1 | Giả: độ dài tag kiểm đúng 16 byte ngay trước đó | `// nosemgrep` tại chỗ |
+     | `express_xss` (`analytics.controller.ts` xuất CSV, `me.controller.ts` xuất JSON) | 2 | Giả: phản hồi tải về (`attachment`, `nosniff`), tên file dựng ở server | `// nosemgrep` tại chỗ |
+     | `node_secret` (`momo.ts`, `stripe.ts`, `vnpay.ts`) | 3 | Giả: `secret` là tham số hàm lấy từ cấu hình | `// nosemgrep` tại chỗ |
+     | `node_password` (`PASSWORD_HINT`), `node_username` (`USERS_BASE`, mã MoMo) | 1+2 | Giả: heuristic theo tên biến | `// nosemgrep` tại chỗ |
+     | `node_timing_attack` (`turnstile.ts`, `Dialog.tsx`) | 2 | Giả: so sánh với chuỗi rỗng / định danh bộ nhớ, không phải bí mật | `// nosemgrep` tại chỗ |
+     | `ajinabraham.njsscan.dos.regex_dos.regex_dos` | 14 | Giả: cờ mọi `regex.test()` trên chuỗi từ request; đã xem cả 14: `ID_REGEX`, ngày ISO, URL https, `x-request-id`, tất cả tuyến tính, có neo, không lồng lượng từ | **Loại rule** bằng `--exclude-rule` trong `scan.sh` (một lý do chung, không rải `nosemgrep`) |
+     | `node_secret`/`node_password` ở `frontend/src/**/*.test.ts` và `frontend/scripts/**/*.spec.ts` | 2 | Giả (secret giả trong test) | Loại bằng quy tắc phạm vi ở mục 4 |
+
+     7 INFO còn lại là `helmet_header_*` (nhắc cấu hình helmet ở `backend/src/app.ts`; ứng dụng đã cấu hình header tường minh, T-31) chỉ báo cáo.
+  6. **CI:** job `sast` chạy `sh .semgrep/scan.sh --test` rồi `sh .semgrep/scan.sh`; thoát ≠ 0 nếu còn ERROR. Xuất SARIF + JSON + bảng tóm tắt (artifact `semgrep-sarif`, 14 ngày; bảng vào `$GITHUB_STEP_SUMMARY`). WARNING/INFO chỉ báo cáo. **Không đẩy SARIF lên code scanning** (cần GitHub Advanced Security với repo riêng tư; đổi lại không cần thêm quyền `security-events: write`).
+  7. **Kiểm chứng bắt lỗi cố ý (đã hoàn nguyên, `git diff` trống):** thêm tạm vào `backend/src/middlewares/requestId.ts` một `db.$queryRawUnsafe("..." + req.query.email + "...")` và `res.redirect(req.query.next)`, vào `frontend/src/components/seo/JsonLd.tsx` một `<div dangerouslySetInnerHTML={{ __html: props.userText }} />`; chạy đúng lệnh CI: **exit 1**, bị bắt ở mức ERROR bởi `beanbox-prisma-raw-unsafe`, `tainted-sql-string` (rule từ registry), `beanbox-redirect-user-input`, `express_open_redirect`, `beanbox-dangerously-set-inner-html` (cùng `react-dangerouslysetinnerhtml` mức WARNING). `JsonLd.tsx` gốc (dùng `serializeJsonLd`) không bị cờ.
+- **Hệ quả/rủi ro:**
+  - Semgrep CE không có phân tích liên tệp (taint chỉ trong một hàm/file); đường đi dữ liệu qua nhiều module không bị bắt. Đây là lớp bổ trợ cho test và review, không thay thế.
+  - Phụ thuộc registry công khai: rule trong `p/...` có thể đổi giữa các lần chạy (CI có thể đỏ do rule mới). Xử lý bằng `nosemgrep` có lý do hoặc `--exclude-rule` có lý do, không tắt hàng loạt. Ghim bản rule không khả thi nếu giữ `p/...`.
+  - Chạy cục bộ trên Windows dùng `docker cp` thay bind mount (bind mount mất hơn 25 phút, `docker cp` khoảng 25 giây).
+  - 8 cảnh báo phân tích (không phải phát hiện) ở lần chạy thử đầu do timeout rule ở file lớn đã được xử lý bằng `--timeout 30`; còn 2 (`ci.yml` và `deploy/monitoring/check.sh` không parse hết) không ảnh hưởng.
+- **Docs bị ảnh hưởng:** `security.md` (T-42, V1.2.4, V1.2.5, V1.2.1, §7, §8, tổng kết), `testing.md`, `README.md`, `overview.md`.
+
+## D-088 DAST bằng OWASP ZAP (Đợt 6, bước 2 D)
+
+- **Ngày:** 2026-12-04 · **Người chốt:** Tech Lead (giao việc), Full-stack Developer (chi tiết)
+- **Trạng thái:** Áp dụng. Job `dast` trong `.github/workflows/ci.yml` (baseline thụ động, chặn ở mức FAIL); quét chủ động chỉ chạy tay.
+- **Bối cảnh:** Chưa có kiểm tra nào chạy vào ứng dụng đang chạy: header, cookie, form, phản hồi lỗi chỉ được kiểm bằng test đơn vị từng phần (T-28, T-31; V3.2.1, V3.3.x, V3.4.x). Semgrep (D-087) chỉ đọc mã.
+- **Quyết định:**
+  1. **Công cụ:** OWASP ZAP 2.17.1, image `ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1...437c` (ghim tag và digest, nâng tay như Trivy và Semgrep). Không dùng ZAP trên mạng ngoài; mục tiêu luôn là mạng compose của một project tạm.
+  2. **Dựng stack:** `docker compose -f docker-compose.demo.yml -p <project tạm> up -d --build --wait` (frontend `127.0.0.1:3300`, backend và DB không publish, secret demo công khai theo D-066). ZAP chạy trong cùng mạng `<project>_default` và quét `http://frontend:3000`. `baseline.sh` warm-up các route trước (Next biên dịch lần đầu chậm, spider có timeout).
+  3. **Baseline (CI):** `zap-baseline.py -t http://frontend:3000 -c rules.tsv -I -m 3 -T 10`, báo cáo html/json + bảng tóm tắt (`.zap/summarize.mjs`) vào `$GITHUB_STEP_SUMMARY`, artifact `zap-baseline` 14 ngày. Chỉ có luật **thụ động**: bắt header, cookie, form, lộ thông tin trong phản hồi; không gửi payload tấn công.
+  4. **Chính sách `.zap/rules.tsv`:** 17 luật thụ động có mức Medium/High đặt `FAIL` (job đỏ nếu xuất hiện: open redirect, thiếu CSP/chống clickjacking, lộ stack trace, PII...). Luật chưa liệt kê mặc định `WARN` (hiện trong báo cáo, không đỏ). `IGNORE`/`WARN` chỉ khi đã phân loại và có lý do dẫn tới D-xxx hoặc `security.md` §6:
+
+     | Plugin | Xử lý | Lý do |
+     | ------ | ----- | ----- |
+     | 10055 CSP (4 kiểu) | WARN | `script-src`/`style-src 'unsafe-inline'` storefront là rủi ro đã chấp nhận (D-040, `security.md` §6 (c)); `worker-src` không khai báo vẫn rơi về `script-src`/`default-src 'self'`. Giữ WARN để thấy thay đổi CSP |
+     | 90004 COEP/COOP/CORP | IGNORE | Chống Spectre, storefront không dùng `SharedArrayBuffer`; `require-corp` chặn Turnstile và ảnh ngoài (§6 (l)) |
+     | 10019 Content-Type thiếu | IGNORE | Phản hồi 308 bỏ dấu `/` của Next, không có thân |
+     | 10049 cache | IGNORE | `Cache-Control` đặt chủ ý (D-045 mục 6h, D-075) |
+     | 120000 localStorage | IGNORE | Khóa `bb_compare_v1`, `bb_has_session`, `bb_cart_token`; không có token đăng nhập (§6 (f), (m)) |
+     | 10202 thiếu token CSRF | IGNORE | API không xác thực bằng cookie trừ `/auth/refresh` và `/auth/logout` đã kiểm Origin (T-26, V3.5.2, D-086); POST gốc vào trang Next không xử lý dữ liệu |
+  5. **Kết quả baseline cục bộ (lần chạy cuối, sau sửa):** thoát **0**; 63 luật PASS, 4 IGNORE, 1 WARN (CSP: Wildcard Directive = `worker-src`, chỉ ở `/admin`), 0 FAIL. Theo mức: High 0, Medium 4 (CSRF IGNORE, CSP x3 WARN), Low 4, Informational 5. Thời gian: dựng stack khoảng 30 giây khi cache sẵn (CI sạch: ước tính 5 đến 8 phút để build hai image), baseline khoảng 4 phút (3 lần chạy: 4:17, 4:04, 4:53; lần cuối 3:54). **Ước tính job `dast` trên CI: 10 đến 13 phút** (`timeout-minutes: 25`).
+  6. **Lỗ hổng thật tìm thấy và đã sửa (PH-11, mức Vừa):** lần chạy đầu ZAP báo 10024 `Sensitive Information in URL` ở `/lien-he?email=...&message=...`: spider gửi form liên hệ bằng GET vì `<form onSubmit>` không đặt `method`. Rà mã thấy cùng mẫu ở khoảng 30 form, gồm đăng nhập, đăng ký, đặt lại/đổi mật khẩu, thanh toán, 2FA, form admin. Nếu người dùng bấm gửi trước khi trang hydrate (mạng chậm, JS lỗi, chặn script), trình duyệt gửi GET và đưa email, mật khẩu, SĐT lên URL (lịch sử, log, `Referer`). **Sửa:** `method="post"` cho mọi form có `onSubmit` (trừ bộ lọc danh mục `FilterPanel.tsx`, không nhạy cảm, GET chủ ý); **test hồi quy** `frontend/src/lib/formMethod.test.ts` quét mã nguồn, đòi mọi `<form onSubmit>` có `method` (form mới quên sẽ làm test đỏ). Sau sửa 10024 không còn.
+  7. **Quét chủ động một lần (chạy tay, không vào CI):** stack riêng `docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml -p beanbox-w6-zapscan ...`; `compose.scan.yml` chỉ nâng giới hạn tốc độ của backend trong stack quét này (để ZAP không bị 429 làm sai kết quả), mặc định demo không đổi. `active-scan.sh` đăng nhập bằng tài khoản seed demo công khai (`customer@beanbox.local`, `admin@beanbox.local`, mật khẩu `Demo-only-...` có trong README và `docker-compose.demo.yml`, không phải secret) lấy Bearer, gắn vào mọi request; kế hoạch `active-scan.yaml` nạp trước các route API công khai/khách/admin, spider frontend, quét chủ động mức Medium, giới hạn 8 phút cho cả lượt và 1 phút mỗi luật. **Loại trừ** đăng xuất, đăng nhập, refresh, xóa tài khoản `/me/delete`, `/me/2fa/*`, `/mock-gateway/*`, `/_next/*`. Script từ chối chạy với project tên `beanbox`, `beanbox-dev`, `beanbox-prod`, `beanbox-demo`.
+  8. **Kết quả quét chủ động:** khoảng 4 phút mỗi vai trò (khách rồi admin; phần quét chủ động của lượt admin 4 phút 06 giây). Cả hai lượt: **High 0, Medium 3, Low 1, Informational 4**. Medium là 10202 thiếu token CSRF (2 vị trí, đã phân loại như trên), CSP `script-src` và `style-src 'unsafe-inline'` (5 vị trí mỗi loại, §6 (c)); không có cảnh báo của luật chủ động (SQLi, XSS phản xạ, path traversal, SSRF, command injection...). Cả hai loại Medium là cảnh báo đã biết, không phải lỗi mới: nội dung CSP trong báo cáo khớp `buildCspStorefront`/`buildCspAdmin` (admin dùng nonce, không `unsafe-inline` ở `script-src`; `csp.test.ts` và `e2e/csp.spec.ts` giữ nội dung), còn POST gốc vào trang Next không xử lý dữ liệu. Không có Medium/High nào là lỗ hổng mới. Giới hạn: lượt quét 8 phút mỗi vai trò, mức Medium, chỉ dữ liệu seed.
+  9. **Dọn dẹp:** mỗi lần chạy `down -v`; báo cáo ghi vào `zap-out/` (đã `.gitignore`), không commit.
+- **Hệ quả/rủi ro:**
+  - Baseline thụ động không thấy lỗi logic, phân quyền, IDOR hay lỗi chỉ xảy ra sau đăng nhập; những thứ đó do test D-086 phủ. Quét chủ động chỉ ở mức Medium, giới hạn thời gian, một lần, trên dữ liệu seed; không thay cho pentest.
+  - Quét chủ động phụ thuộc token 15 phút (mỗi lượt tối đa khoảng 13 phút) và mật khẩu demo cố định; sẽ hỏng nếu bật `REQUIRE_ADMIN_2FA` ở stack quét.
+  - ZAP cập nhật luật theo phiên bản; nâng image tay có thể làm job đỏ do luật mới, xử lý bằng phân loại trong `rules.tsv`, không tắt hàng loạt.
+  - Thêm khoảng 10 đến 13 phút cho CI (job chạy song song với các job khác).
+- **Docs bị ảnh hưởng:** `security.md` (T-28, T-31, V1.2.4, V14.2.1, §5, §6 (l) (m), §7 PH-11, §8), `testing.md`, `README.md`, `overview.md`.

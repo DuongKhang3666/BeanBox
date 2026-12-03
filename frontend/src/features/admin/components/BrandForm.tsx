@@ -91,7 +91,7 @@ export function BrandForm({
       busy={busy}
       onClose={onClose}
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <div>
           <Label htmlFor="bf-name">Tên thương hiệu</Label>
           <Input

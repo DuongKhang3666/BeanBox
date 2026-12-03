@@ -40,6 +40,7 @@ export function verifyVnpay(query: Record<string, unknown>, secret: string): boo
     if (typeof v !== 'string') return false;
     params[k] = v;
   }
+  // nosemgrep: node_secret -- secret là tham số hàm, lấy từ cấu hình lúc chạy, không phải giá trị cứng
   const expected = Buffer.from(signVnpay(params, secret), 'utf8');
   const actual = Buffer.from(received.toLowerCase(), 'utf8');
   if (expected.length !== actual.length) return false;

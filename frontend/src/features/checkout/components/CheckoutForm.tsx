@@ -129,7 +129,13 @@ export function CheckoutForm({
         />
       </div>
       <div className="lg:col-start-1 lg:row-start-1">
-        <form onSubmit={onSubmit} noValidate aria-busy={submitting} className="space-y-6">
+        <form
+          method="post"
+          onSubmit={onSubmit}
+          noValidate
+          aria-busy={submitting}
+          className="space-y-6"
+        >
           {problem ? (
             <ProblemAlert
               problem={problem}

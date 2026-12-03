@@ -113,6 +113,7 @@ export function CouponForm({
 
   return (
     <form
+      method="post"
       onSubmit={onSubmit}
       noValidate
       aria-label={editing ? "Sửa mã giảm giá" : "Thêm mã giảm giá"}

@@ -158,6 +158,7 @@ export function AddressForm({
 
   return (
     <form
+      method="post"
       ref={formRef}
       onSubmit={onSubmit}
       noValidate

@@ -1,6 +1,7 @@
 import type { AdminUserQuery, AdminUserSort, AdminUserStatus } from "@/types/adminUsers";
 import type { UserRole } from "@/types/auth";
 
+// nosemgrep: node_username -- đường dẫn trang quản trị, không phải tên đăng nhập
 export const USERS_BASE = "/admin/nguoi-dung";
 export const USER_Q_MIN = 2;
 

@@ -1,0 +1,108 @@
+# Quét chủ động OWASP ZAP bằng Automation Framework (D-088). CHỈ chạy tay, KHÔNG vào CI. Xem docs/testing.md.
+# Biến môi trường: ZAP_TOKEN (Bearer lấy từ /auth/login ngay trước khi chạy; hết hạn sau 15 phút nên mỗi lượt <= 13 phút).
+# Mục tiêu: backend:4000 (API) và frontend:3000 trong mạng compose của stack demo tạm. Không bao giờ trỏ DB/stack dev.
+env:
+  contexts:
+    - name: beanbox
+      urls:
+        - http://backend:4000
+        - http://frontend:3000
+      includePaths:
+        - http://backend:4000/api/v1/.*
+        - http://frontend:3000/.*
+      excludePaths:
+        # Nguy hiểm hoặc làm hỏng phiên/tài khoản dùng để quét
+        - .*/auth/logout.*
+        - .*/auth/login.*
+        - .*/auth/refresh.*
+        - .*/me/delete.*
+        - .*/me/2fa/.*
+        - .*/mock-gateway/.*
+        - http://frontend:3000/_next/.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 20
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: Bearer cho API
+        matchType: req_header
+        matchString: Authorization
+        matchRegex: false
+        replacementString: Bearer ${ZAP_TOKEN}
+        initiators: []
+  - type: requestor
+    parameters:
+      user: ""
+    requests:
+      # Công khai
+      - { url: "http://backend:4000/api/v1/health", method: GET }
+      - { url: "http://backend:4000/api/v1/categories", method: GET }
+      - { url: "http://backend:4000/api/v1/brands", method: GET }
+      - { url: "http://backend:4000/api/v1/products?q=ethiopia&sort=newest&page=1", method: GET }
+      - { url: "http://backend:4000/api/v1/products/ethiopia-yirgacheffe-washed", method: GET }
+      - { url: "http://backend:4000/api/v1/products/ethiopia-yirgacheffe-washed/reviews", method: GET }
+      - { url: "http://backend:4000/api/v1/products/compare?slugs=ethiopia-yirgacheffe-washed", method: GET }
+      - { url: "http://backend:4000/api/v1/search/suggest?q=ca", method: GET }
+      - { url: "http://backend:4000/api/v1/locations/provinces", method: GET }
+      - { url: "http://backend:4000/api/v1/settings/public", method: GET }
+      - { url: "http://backend:4000/api/v1/orders/track?code=BB0000&phone=0900000000", method: GET }
+      - url: http://backend:4000/api/v1/contact
+        method: POST
+        headers: ["Content-Type: application/json"]
+        data: '{"name":"Khach Quet","email":"quet@example.com","subject":"Hoi hang","message":"Xin cho biet thoi gian giao hang."}'
+      # Cần đăng nhập (khách)
+      - { url: "http://backend:4000/api/v1/cart", method: GET }
+      - { url: "http://backend:4000/api/v1/me", method: GET }
+      - { url: "http://backend:4000/api/v1/me/addresses", method: GET }
+      - { url: "http://backend:4000/api/v1/me/orders", method: GET }
+      - { url: "http://backend:4000/api/v1/me/wishlist", method: GET }
+      - { url: "http://backend:4000/api/v1/me/export", method: GET }
+      # Cần quyền Admin
+      - { url: "http://backend:4000/api/v1/admin/dashboard", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/products?q=ca&page=1", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/orders?status=PENDING&q=BB", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/users?q=demo", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/coupons", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/reviews", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/inventory", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/inventory/movements", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/contact-messages", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/audit-logs", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/settings", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/analytics/overview", method: GET }
+      - { url: "http://backend:4000/api/v1/admin/analytics/top-products", method: GET }
+  - type: spider
+    parameters:
+      context: beanbox
+      url: http://frontend:3000/
+      maxDuration: 2
+      maxDepth: 4
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 3
+  - type: activeScan
+    parameters:
+      context: beanbox
+      maxScanDurationInMins: 8
+      maxRuleDurationInMins: 1
+      threadPerHost: 4
+    policyDefinition:
+      defaultStrength: Medium
+      defaultThreshold: Medium
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: active-${ZAP_PASS}
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: active-${ZAP_PASS}

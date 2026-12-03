@@ -73,6 +73,7 @@ export async function assertCaptcha(
   const token = (rawToken ?? '').trim();
   const failed = () =>
     new AppError(400, 'CAPTCHA_FAILED', 'Xác minh captcha không thành công, vui lòng thử lại');
+  // nosemgrep: node_timing_attack -- so sánh token với chuỗi rỗng để kiểm thiếu giá trị, không phải so sánh bí mật
   if (token === '') throw failed();
   const result = await verify(token);
   if (result === 'invalid') throw failed();

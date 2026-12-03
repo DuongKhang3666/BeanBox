@@ -52,7 +52,13 @@ export function ReviewForm({ initial, submitLabel, onSubmit, onCancel }: Props) 
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-label="Viết đánh giá">
+    <form
+      method="post"
+      onSubmit={submit}
+      noValidate
+      className="space-y-4"
+      aria-label="Viết đánh giá"
+    >
       <fieldset role="radiogroup" aria-describedby={errors.rating ? ratingErrId : undefined}>
         <legend className="mb-1.5 text-sm font-medium text-coffee-900">
           Điểm đánh giá <span aria-hidden="true">*</span>

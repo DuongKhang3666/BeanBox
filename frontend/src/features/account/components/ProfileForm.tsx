@@ -95,7 +95,7 @@ export function ProfileForm() {
 
   return (
     <Section title="Thông tin cá nhân" headingId="account-profile">
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={saving}>
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={saving}>
         <FormError>{formError}</FormError>
         <FormNotice>{notice}</FormNotice>
         <Avatar fullName={current.fullName} url={current.avatarUrl} />

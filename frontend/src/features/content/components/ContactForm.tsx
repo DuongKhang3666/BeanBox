@@ -161,6 +161,7 @@ export function ContactForm({ captcha: initialCaptcha = null, storeEmail }: Cont
 
   return (
     <form
+      method="post"
       onSubmit={onSubmit}
       noValidate
       aria-busy={submitting}

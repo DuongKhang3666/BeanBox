@@ -246,6 +246,7 @@ export function verifyStripeSignature(
   const parsed = parseStripeSignatureHeader(header);
   if (!parsed || !secret) return false;
   if (Math.abs(nowMs / 1000 - parsed.timestamp) > toleranceSec) return false;
+  // nosemgrep: node_secret -- secret là tham số hàm, lấy từ cấu hình lúc chạy, không phải giá trị cứng
   const expected = Buffer.from(computeStripeSignature(parsed.timestamp, rawBody, secret), 'hex');
   // Duyệt hết, không thoát sớm.
   let ok = false;

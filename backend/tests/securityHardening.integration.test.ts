@@ -657,3 +657,150 @@ describe('log không chứa bí mật', () => {
     expect(all).not.toMatch(/authorization|set-cookie|cookie/i);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+describe('CSRF qua content-type "simple request" (D-086)', () => {
+  /** Ba kiểu mà <form> HTML gửi được từ origin lạ mà KHÔNG cần preflight. */
+  const FORM_TYPES = [
+    'text/plain',
+    'application/x-www-form-urlencoded',
+    'multipart/form-data; boundary=----bbcsrf',
+  ];
+  const EVIL = 'https://evil.example';
+  let csrfAdmin: { id: string; who: Who };
+  let victim: { id: string; email: string; who: Who };
+  let victimRt = '';
+  let variantId = '';
+
+  beforeAll(async () => {
+    csrfAdmin = await fx.mkUser('csrfadmin');
+    await prisma.user.update({ where: { id: csrfAdmin.id }, data: { role: 'ADMIN' } });
+    const reg = await registerUser(app, `${PREFIX}csrfvictim@example.test`);
+    expect(reg.res.status).toBe(201);
+    victimRt = rtOf(reg.res)!;
+    victim = {
+      id: reg.userId,
+      email: `${PREFIX}csrfvictim@example.test`,
+      who: { auth: bearer(reg.accessToken) },
+    };
+    variantId = (await fx.mkVariant('csrf-v', { stock: 20 })).id;
+  });
+  afterAll(async () => {
+    await prisma.category.deleteMany({ where: { slug: { startsWith: `${PREFIX}csrf-` } } });
+  });
+
+  /** Gửi JSON hợp lệ (dạng chuỗi) với content-type form từ origin lạ. */
+  const forge = (
+    path: string,
+    json: Record<string, unknown>,
+    type: string,
+    headers: Record<string, string> = {},
+  ) =>
+    request(app)
+      .post(`${API}${path}`)
+      .set('Origin', EVIL)
+      .set('Content-Type', type)
+      .set(headers)
+      .send(JSON.stringify(json));
+
+  const countOf = async () => ({
+    users: await prisma.user.count({ where: { email: { startsWith: `${PREFIX}csrfnew` } } }),
+    carts: await prisma.cart.count(),
+    cartItems: await prisma.cartItem.count(),
+    orders: await prisma.order.count({ where: { contactEmail: { startsWith: PREFIX } } }),
+    categories: await prisma.category.count({ where: { slug: { startsWith: `${PREFIX}csrf-` } } }),
+  });
+
+  it('đăng ký / đăng nhập / thêm giỏ / đặt đơn / đổi mật khẩu / route admin: body không được parse -> 4xx, không đổi dữ liệu', async () => {
+    const before = await countOf();
+    const hash = (await prisma.user.findUniqueOrThrow({ where: { id: victim.id } })).passwordHash;
+    const sends: Array<[string, Record<string, unknown>, Record<string, string>]> = [
+      [
+        '/auth/register',
+        { fullName: 'Kẻ giả mạo', email: `${PREFIX}csrfnew@example.test`, password: PW },
+        {},
+      ],
+      ['/auth/login', { email: victim.email, password: PW }, {}],
+      ['/cart/items', { variantId, quantity: 1 }, {}],
+      [
+        '/orders',
+        {
+          contact: { email: `${PREFIX}csrf-order@example.test`, phone: '0901234567' },
+          shippingAddress: {
+            fullName: 'A',
+            phone: '0901234567',
+            provinceCode: '79',
+            wardCode: '25747',
+            line1: '1 Lê Lợi',
+          },
+          shippingMethod: 'STANDARD',
+          paymentMethod: 'COD',
+          acceptTerms: true,
+        },
+        { 'Idempotency-Key': '11111111-1111-4111-8111-111111111111' },
+      ],
+      [
+        '/auth/change-password',
+        { currentPassword: PW, newPassword: 'Matkhau-moi-999' },
+        { ...victim.who.auth },
+      ],
+      ['/admin/categories', { name: 'CSRF', slug: `${PREFIX}csrf-cat` }, { ...csrfAdmin.who.auth }],
+    ];
+    for (const [path, json, headers] of sends) {
+      for (const type of FORM_TYPES) {
+        const res = await forge(path, json, type, headers);
+        expect(res.status, `${path} ${type}`).toBeGreaterThanOrEqual(400);
+        expect(res.status, `${path} ${type}`).toBeLessThan(500);
+        expect(res.headers['access-control-allow-origin'], `${path} ${type}`).toBeUndefined();
+        expect(res.headers['set-cookie'], `${path} ${type}`).toBeUndefined();
+        expect(JSON.stringify(res.body), `${path} ${type}`).not.toMatch(
+          /accessToken|"data"|cartToken/,
+        );
+      }
+    }
+    expect(await countOf()).toEqual(before);
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: victim.id } });
+    expect(after.passwordHash).toBe(hash); // mật khẩu không đổi
+    expect(
+      (await request(app).post(`${API}/auth/login`).send({ email: victim.email, password: PW }))
+        .status,
+    ).toBe(200);
+  });
+
+  it('refresh / logout: cookie + Origin lạ + content-type form -> 403 INVALID_ORIGIN, phiên không bị thu hồi', async () => {
+    for (const p of ['refresh', 'logout']) {
+      for (const type of FORM_TYPES) {
+        const res = await request(app)
+          .post(`${API}/auth/${p}`)
+          .set('Origin', EVIL)
+          .set('Cookie', `bb_rt=${victimRt}`)
+          .set('Content-Type', type)
+          .send('refreshToken=x');
+        expect(res.status, `${p} ${type}`).toBe(403);
+        expect(errOf(res).code).toBe('INVALID_ORIGIN');
+        expect(res.headers['set-cookie'], `${p} ${type}`).toBeUndefined();
+        expect(res.headers['access-control-allow-origin'], `${p} ${type}`).toBeUndefined();
+      }
+    }
+    // Phiên vẫn dùng được: logout giả mạo không thu hồi refresh token.
+    const ok = await request(app)
+      .post(`${API}/auth/refresh`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', `bb_rt=${victimRt}`);
+    expect(ok.status).toBe(200);
+  });
+
+  it('CORS: origin lạ không nhận Access-Control-Allow-Origin ở response thật lẫn preflight (mọi content-type)', async () => {
+    for (const type of ['application/json', ...FORM_TYPES]) {
+      const res = await forge('/auth/login', { email: 'x@example.test', password: PW }, type);
+      expect(res.headers['access-control-allow-origin'], type).toBeUndefined();
+      // Allow-Credentials: true vẫn có (gói cors luôn gắn khi credentials:true) nhưng vô hiệu khi thiếu Allow-Origin.
+      const pre = await request(app)
+        .options(`${API}/auth/login`)
+        .set('Origin', EVIL)
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type');
+      expect(pre.headers['access-control-allow-origin'], type).toBeUndefined();
+    }
+  });
+});

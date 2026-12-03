@@ -230,7 +230,7 @@ function CustomRange({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3" noValidate>
+    <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-3" noValidate>
       <div>
         <Label htmlFor="an-from">Từ ngày</Label>
         <Input

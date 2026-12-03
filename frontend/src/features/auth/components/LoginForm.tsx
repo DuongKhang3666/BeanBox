@@ -99,7 +99,13 @@ export function LoginForm() {
 
   return (
     <AuthCard title="Đăng nhập" description="Chào mừng bạn quay lại BeanBox.">
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={submitting}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4"
+        aria-busy={submitting}
+      >
         <FormError>{formError}</FormError>
         <TextField
           id="email"

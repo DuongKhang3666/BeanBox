@@ -26,6 +26,7 @@ export function SectionCard({
   const hid = useId();
   return (
     <form
+      method="post"
       noValidate
       aria-labelledby={hid}
       onSubmit={(e) => {

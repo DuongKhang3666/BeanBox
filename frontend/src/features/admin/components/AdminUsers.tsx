@@ -263,6 +263,7 @@ export function AdminUsers() {
       <h1 className="font-serif text-2xl font-bold text-coffee-900">Người dùng</h1>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc người dùng"
         onSubmit={(e) => e.preventDefault()}

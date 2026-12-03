@@ -129,7 +129,7 @@ export function StatusDialog({
       busy={busy}
       onClose={onClose}
     >
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
         {warnings.map((w) => (
           <p
             key={w}

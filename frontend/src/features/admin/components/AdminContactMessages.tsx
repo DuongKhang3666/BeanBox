@@ -211,6 +211,7 @@ export function AdminContactMessages() {
       <h1 className="font-serif text-2xl font-bold text-coffee-900">Liên hệ</h1>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc tin nhắn liên hệ"
         onSubmit={(e) => e.preventDefault()}

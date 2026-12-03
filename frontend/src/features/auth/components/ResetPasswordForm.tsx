@@ -96,7 +96,13 @@ export function ResetPasswordForm() {
 
   return (
     <AuthCard title="Đặt lại mật khẩu" description="Nhập mật khẩu mới cho tài khoản của bạn.">
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={submitting}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4"
+        aria-busy={submitting}
+      >
         <FormError>{formError}</FormError>
         <PasswordField
           id="newPassword"

@@ -326,7 +326,13 @@ export function ProductForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-6" aria-label="Thông tin sản phẩm">
+    <form
+      method="post"
+      onSubmit={onSubmit}
+      noValidate
+      className="space-y-6"
+      aria-label="Thông tin sản phẩm"
+    >
       <fieldset disabled={readOnly || busy} className="min-w-0 space-y-6">
         <section className="space-y-4 rounded-2xl border border-coffee-200 bg-white p-4 sm:p-5">
           <h2 className="font-serif text-lg font-bold text-coffee-900">Thông tin chung</h2>

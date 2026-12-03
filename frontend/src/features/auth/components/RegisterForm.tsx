@@ -91,7 +91,13 @@ export function RegisterForm() {
       title="Đăng ký"
       description="Tạo tài khoản để theo dõi đơn hàng và lưu địa chỉ giao hàng."
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={submitting}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4"
+        aria-busy={submitting}
+      >
         <FormError>{formError}</FormError>
         <TextField
           id="fullName"

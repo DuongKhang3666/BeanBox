@@ -1,0 +1,21 @@
+# D-087. Cú pháp giống .gitignore.
+# Code sinh, build output, phụ thuộc
+backend/src/generated/
+node_modules/
+.next/
+coverage/
+dist/
+out/
+playwright-report/
+test-results/
+backups/
+.git/
+# Test không được đóng gói vào image, chứa nhiều secret giả và payload tấn công cố ý (SQLi, XSS)
+# nên sẽ sinh báo động giả hàng loạt. Quy tắc riêng vẫn kiểm bằng .semgrep/ (semgrep --test).
+backend/tests/
+frontend/e2e/
+frontend/vitest.setup.ts
+**/*.test.ts
+**/*.test.tsx
+# Ca kiểm thử của chính quy tắc Semgrep (cố ý chứa mã xấu)
+.semgrep/

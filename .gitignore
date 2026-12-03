@@ -35,3 +35,7 @@ Thumbs.db
 
 # Prisma Client sinh ra bởi `prisma generate` (không commit)
 backend/src/generated/
+
+# Báo cáo quét bảo mật cục bộ (Semgrep SARIF, ZAP); chỉ là artifact CI, không commit
+semgrep-out/
+zap-out/

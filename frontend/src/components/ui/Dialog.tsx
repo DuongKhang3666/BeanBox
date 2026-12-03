@@ -130,6 +130,7 @@ export function Dialog({
     // Escape thường đã bị chặn ở keydown; `cancel` là lưới an toàn (ví dụ yêu cầu đóng từ hệ điều hành).
     const onCancel = (e: Event) => {
       e.preventDefault();
+      // nosemgrep: node_timing_attack -- so sánh định danh dialog trong bộ nhớ, không phải bí mật
       if (stack[stack.length - 1] === token) requestClose();
     };
     // Trình duyệt có thể đóng thẳng (Escape lần 2 liên tiếp khi cancel bị chặn): mở lại nếu đang bận, ngược lại báo đóng.

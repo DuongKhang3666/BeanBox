@@ -73,7 +73,7 @@ export function RefundDialog({
       busy={busy}
       onClose={onClose}
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <p className="rounded-lg border border-coffee-300 bg-cream-100 px-3 py-2 text-sm text-coffee-900">
           Hãy hoàn tiền trên cổng thanh toán trước, thao tác này chỉ ghi nhận. Hệ thống không tự
           hoàn tiền cho khách.

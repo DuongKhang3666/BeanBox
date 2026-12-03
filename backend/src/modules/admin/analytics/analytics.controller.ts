@@ -58,6 +58,7 @@ export const coupons = asyncHandler(async (req, res) => {
  * không trả file). Audit chỉ chứa tham số báo cáo và số dòng, không có dữ liệu khách hàng.
  */
 export const exportCsv = asyncHandler(async (req, res) => {
+  // nosemgrep: express_xss -- phản hồi là CSV tải về (Content-Disposition: attachment), tên file dựng ở server, không phản chiếu HTML
   const file = await buildExport(req.query as unknown as ExportQuery);
   const diff: AuditDiff = { rows: [null, file.rowCount] };
   for (const [k, v] of Object.entries(file.params)) diff[k] = [null, v];

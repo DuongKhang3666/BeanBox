@@ -350,6 +350,7 @@ export function AdminProducts() {
       </div>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc sản phẩm"
         onSubmit={(e) => e.preventDefault()}

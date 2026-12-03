@@ -33,6 +33,7 @@ export function decryptSecret(encoded: string, key: Buffer, aad?: string): Buffe
   const tag = Buffer.from(parts[2]!, 'base64url');
   const ct = Buffer.from(parts[3]!, 'base64url');
   if (iv.length !== IV_BYTES || tag.length !== 16) throw new Error('Định dạng secret không hợp lệ');
+  // nosemgrep: gcm-no-tag-length -- độ dài tag được kiểm đúng 16 byte ở dòng trước khi giải mã (D-063)
   const decipher = createDecipheriv('aes-256-gcm', key, iv);
   if (aad !== undefined) decipher.setAAD(Buffer.from(aad));
   decipher.setAuthTag(tag);

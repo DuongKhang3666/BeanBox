@@ -54,6 +54,7 @@ export const deleteMe = asyncHandler(async (req: Request, res) => {
 /** File tải về: thân là object JSON trực tiếp (không bọc `data`); tên file dựng từ ngày, không từ input. */
 export const exportMe = asyncHandler(async (req: Request, res) => {
   const now = new Date();
+  // nosemgrep: express_xss -- phản hồi JSON tải về (attachment, nosniff), tên file dựng từ ngày, không từ input
   const payload = await exportPersonalData(uid(req), req.ip, now);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${exportFilename(now)}"`);

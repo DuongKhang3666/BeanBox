@@ -106,7 +106,7 @@ function ReplyDialog({
       busy={busy}
       onClose={onClose}
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <div>
           <Label htmlFor="rv-reply">Nội dung trả lời</Label>
           <textarea
@@ -360,6 +360,7 @@ export function AdminReviews() {
       <h1 className="font-serif text-2xl font-bold text-coffee-900">Đánh giá sản phẩm</h1>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc đánh giá"
         onSubmit={(e) => e.preventDefault()}

@@ -269,6 +269,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   } else {
     content = (
       <form
+        method="post"
         noValidate
         className="space-y-4"
         onSubmit={(ev) => {

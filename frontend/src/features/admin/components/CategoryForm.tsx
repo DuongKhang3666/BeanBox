@@ -144,7 +144,7 @@ export function CategoryForm({
 
   return (
     <AdminModal title={editing ? "Sửa danh mục" : "Thêm danh mục"} busy={busy} onClose={onClose}>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <div>
           <Label htmlFor="cf-name">Tên danh mục</Label>
           <Input

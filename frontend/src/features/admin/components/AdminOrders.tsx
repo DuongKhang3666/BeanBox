@@ -504,6 +504,7 @@ export function AdminOrders() {
       />
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc đơn hàng"
         onSubmit={(e) => e.preventDefault()}

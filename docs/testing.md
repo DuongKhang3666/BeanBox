@@ -59,7 +59,9 @@ Bảng kiểm ASVS và mô hình đe dọa ở [security.md](security.md) dẫn 
 
 ### Ma trận phân quyền tự động
 
-`backend/tests/securityAuthz.integration.test.ts` liệt kê mọi route theo nhóm PUBLIC / OPTIONAL / ADMIN_ONLY (và Staff+) và kiểm đáp ứng 401/403 đúng. Khi thêm hoặc đổi route (ví dụ `/admin/settings`, `/admin/users`, `/admin/contact-messages`, `/settings/public`, `/contact`, `/csp-report`) phải cập nhật ma trận này trong cùng thay đổi.
+`backend/tests/securityAuthz.integration.test.ts` tự duyệt router stack của `createApp` (cả app mặc định và app bật cổng giả `paymentConfig.mocksEnabled`, nên thấy cả `/mock-gateway/*`) và đòi MỌI route nằm trong bảng `CLASSES` ở đầu file, gồm 7 lớp: `PUBLIC`, `OPTIONAL_AUTH`, `AUTH`, `STAFF`, `ADMIN`, `COOKIE_ORIGIN`, `SIGNED` (webhook/IPN/return/cổng giả, xác thực bằng chữ ký). **Thêm, xóa hoặc đổi đường dẫn route thì phải sửa bảng này trong cùng thay đổi**: route chưa phân loại, mục thừa (route không còn tồn tại) hoặc route nằm ở hai lớp đều làm test đỏ, thông báo liệt kê đúng các route đó. Mỗi lớp có hành vi được kiểm: ẩn danh/token sai 401, CUSTOMER 403 ở `STAFF`/`ADMIN`, STAFF 403 ở `ADMIN`, vai trò đúng không bị 401/403/5xx, `COOKIE_ORIGIN` 403 `INVALID_ORIGIN`, `SIGNED` thiếu/sai chữ ký bị từ chối (không 5xx, không đổi trạng thái đơn). Lớp quyết định theo contract (`api-contract.md`: Public / Optional / Auth / Staff / Admin), xem D-086.
+
+`backend/tests/securityIdorWave2to4.integration.test.ts` (D-086): test chéo người dùng cho route Đợt 2–4 (chuyển khoản/VietQR, tạo thanh toán VNPay/MoMo giả, mã vận đơn, mua lại, `/me/*`, 2FA, ghi chú nội bộ, in phiếu giao, CSV). Mỗi ca kiểm status, body không rò dữ liệu và DB không đổi khi bị từ chối. `securityHardening.integration.test.ts` có thêm mục CSRF qua content-type form (`text/plain`, `urlencoded`, `multipart`).
 
 ### Test phân tích kinh doanh (D-049, D-050)
 
@@ -98,7 +100,7 @@ Bảng kiểm ASVS và mô hình đe dọa ở [security.md](security.md) dẫn 
 - `backend/tests/paymentsConfig.test.ts` (thêm): `parseEnv` cho `PAYMENT_MOCKS_ENABLED` (từ chối cùng `NODE_ENV=production`, cùng `VNPAY_TMN_CODE`, secret < 16 ký tự; tự sinh secret khi trống), `BANK_TRANSFER_HOLD_HOURS` (biên 1..72), `getPaymentConfig` với mock (VNPay giả, MoMo giả, `vnp_ReturnUrl` theo `WEB_APP_URL` bỏ qua `VNPAY_RETURN_URL` đặt sẵn), `isProviderEnabled`; cấu hình mặc định vẫn là `{ vnpay: null, stripe: null }`.
 - `backend/tests/paymentsDemo.integration.test.ts` (DB thật, 38 test): VNPay giả đầu-cuối qua `/payments/vnpay/create` -> `/mock-gateway/vnpay/complete` (success/failed/cancel, gọi lặp idempotent, chữ ký sai/`TmnCode` lạ, số tiền lệch, router 404 khi cờ tắt); MoMo giả (create, IPN thật gồm chữ ký sai/không thấy giao dịch/lệch tiền/lặp, return chỉ đọc, `complete`); chuyển khoản: tạo đơn (hạn giữ `BANK_TRANSFER_HOLD_HOURS`, `canPay` false), giới hạn khách vãng lai `TOO_MANY_PENDING_ORDERS` cho đơn chuyển khoản (đơn COD/MoMo không tính chung), `GET .../bank-transfer` (QR hợp lệ theo `verifyVietQrCrc`, `isDemo`, quyền chủ đơn/SĐT, 404 khi sai SĐT, 409 `PAYMENT_NOT_ALLOWED` theo `reason`), `claim` (chỉ ghi `transferClaimedAt`, lặp giữ mốc cũ, KHÔNG đổi `paymentStatus`), `POST /admin/orders/:code/bank-transfer/confirm` (Staff được, customer 403, đơn PENDING_PAYMENT -> CONFIRMED/PAID, lặp idempotent, đơn đã hủy -> cần hoàn tiền, đơn không phải chuyển khoản 409, audit `payment.bank_transfer_confirm`), bộ lọc `transferClaimed`.
 - `backend/tests/settingsSchema.test.ts`, `adminSettings.integration.test.ts` (thêm/đổi): key `payment.bankTransfer` (BIN 6 chữ số, số tài khoản 6-19, tên không ký tự điều khiển); `GET/PUT /admin/settings` giờ có 9 key và `GET /settings/public` KHÔNG lộ thông tin ngân hàng.
-- `backend/tests/securityAuthz.integration.test.ts` (đổi): ma trận phân quyền phân loại các route mới (`momo/ipn`, `momo/return` PUBLIC; `momo/create`, `GET orders/:code/bank-transfer`, `POST orders/:code/bank-transfer/claim` OPTIONAL; route admin confirm nằm trong nhóm Staff).
+- `backend/tests/securityAuthz.integration.test.ts` (đổi): ma trận phân quyền phân loại các route mới (từ D-086: `momo/ipn`, `momo/return` thuộc lớp `SIGNED`; `momo/create`, `GET orders/:code/bank-transfer`, `POST orders/:code/bank-transfer/claim` thuộc `OPTIONAL_AUTH`; route admin confirm thuộc `STAFF`).
 - Frontend (Vitest): `features/payments/components/MockGatewayView.test.tsx` (cảnh báo giả lập, mã đơn/số tiền, gửi NGUYÊN tham số + kết quả đúng từng nút, `returnUrl` lạ bị chặn, 400/404, liên kết thiếu chữ ký), `features/payments/redirect.test.ts` (`goToPayment` https-only + ngoại lệ cùng origin `/cong-thanh-toan-gia-lap/*`, `isMockGatewayUrl`, `safeResultPath`), `BankTransferPanel.test.tsx` (QR có `alt`, cảnh báo demo, sao chép, claim thành công/lỗi, tải lỗi + thử lại), `OrderSuccess.test.tsx` (đơn chuyển khoản hiện QR, đơn đã thanh toán không hiện), `CheckoutView.test.tsx` (MoMo/chuyển khoản + chip "Giả lập" chỉ khi quote có, đặt đơn chuyển khoản không gọi `/payments/*` và không redirect), `PaymentResultView.test.tsx` (MoMo: chỉ chuyển khóa MoMo, thiếu chữ ký), `features/admin/components/OrderPayments.bank.test.tsx` (hộp xác nhận hai bước, lỗi, đơn đã hủy, ẩn khi PAID/COD), `settingsForm.test.ts` (`validateBank`/`buildBankPatch`), `orderFilters.test.ts` (`transferClaimed`, phương thức mới), `AdminSettings.test.tsx`, `app/noindex.test.ts` (hai trang cổng giả). Không dùng `instanceof`/`toBeInstanceOf` với `Blob`/`Response`/`File`/`Request` (jsdom và undici dùng lớp khác nhau).
 - E2E (cần backend có `PAYMENT_MOCKS_ENABLED=true` và `BANK_TRANSFER_ENABLED=true`; `playwright.config.ts` đã đặt cho backend nó khởi động, job `e2e` của CI không cần đổi): `frontend/e2e/payments-demo.spec.ts` (không đăng nhập): khách vãng lai mua qua VNPay giả và qua MoMo giả đến "Thanh toán thành công"; VNPay giả "Hủy giao dịch" không báo thành công; chuyển khoản hiện QR + cảnh báo demo, "Tôi đã chuyển khoản" xong tra cứu vẫn "Chờ thanh toán" (rồi hủy đơn qua API để hoàn kho). `frontend/e2e/m6b.spec.ts` thêm một kịch bản (thêm 1 lượt đăng nhập admin, tổng 4 lượt): đơn chuyển khoản khách đã báo xuất hiện ở bộ lọc "Khách báo đã chuyển khoản", admin xác nhận hai bước, đơn thành "Đã thanh toán"; kịch bản này để lại 1 đơn đã thanh toán trên DB test (không hủy). Nếu chạy E2E với `E2E_BASE_URL` (bản production qua compose) thì backend ở đó không bật hai cờ này (production từ chối cờ giả lập) nên bỏ qua `payments-demo.spec.ts`.
 
@@ -429,6 +431,46 @@ docker run --rm --entrypoint sh \
 ```
 
 Trên Git Bash của Windows thêm `MSYS_NO_PATHCONV=1` trước `docker run`. Mã thoát khác 0 nghĩa là có phát hiện (giá trị đã được che bằng `--redact`). Chỉ thêm vào allowlist khi chắc đó là giá trị giả, và luôn theo cặp đường dẫn + giá trị.
+
+## Quét bảo mật tĩnh và động (Semgrep, ZAP) (D-087, D-088)
+
+Cả hai chạy trong Docker, image ghim tag và digest; script đã đặt `MSYS_NO_PATHCONV=1` cho Git Bash trên Windows. Chạy từ gốc repo, ghi kết quả vào thư mục đã `.gitignore` (`semgrep-out/`, `zap-out/`); không commit.
+
+**Semgrep CE (SAST, job CI `sast`, chặn ở mức ERROR):**
+
+```bash
+sh .semgrep/scan.sh --test        # kiểm rule riêng bằng ca ruleid:/ok: (khoảng 10 giây, 6/6 qua)
+sh .semgrep/scan.sh               # quét như CI (khoảng 1 phút); thoát 1 nếu còn ERROR, kết quả ở semgrep-out/
+```
+
+Thư mục kết quả là tham số 1 (`sh .semgrep/scan.sh <thư mục>`); dùng đường dẫn tương đối trong repo, đường dẫn `/tmp/...` của Git Bash không dùng được với Docker Desktop. Phạm vi và lý do loại test xem D-087.
+
+**ZAP baseline thụ động (DAST, job CI `dast`, chặn ở mức FAIL trong `.zap/rules.tsv`):**
+
+```bash
+docker compose -f docker-compose.demo.yml -p beanbox-w6-zap up -d --build --wait
+sh .zap/baseline.sh beanbox-w6-zap zap-out      # khoảng 4 phút; thoát 0 là đạt, 1 là có FAIL
+docker compose -f docker-compose.demo.yml -p beanbox-w6-zap down -v
+```
+
+Cần cổng `3300` và `8026` trống (stack demo). Kết quả: `zap-out/report.html`, `report.json`, `summary.md`.
+
+**ZAP quét chủ động (chỉ chạy tay, không vào CI, mỗi lượt khoảng 4 đến 13 phút):**
+
+```bash
+docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml -p beanbox-w6-zapscan up -d --build --wait
+sh .zap/active-scan.sh beanbox-w6-zapscan zap-out customer    # rồi lặp lại với: admin
+docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml -p beanbox-w6-zapscan down -v
+```
+
+**Cảnh báo:** quét chủ động gửi payload tấn công và có thể tạo, sửa dữ liệu. Chỉ chạy với stack tạm ở trên (DB riêng của project compose, dữ liệu seed demo, giới hạn tốc độ chỉ được nâng ở stack này). Không bao giờ trỏ vào DB hay stack dev (3000/4000/5432); script từ chối project tên `beanbox`, `beanbox-dev`, `beanbox-prod`, `beanbox-demo`. Danh sách URL bị loại (đăng xuất, đăng nhập, `/me/delete`, `/me/2fa/*`, `/mock-gateway/*`) nằm ở `.zap/active-scan.yaml`.
+
+**Thêm ngoại lệ (luôn phải có lý do):**
+
+- Semgrep: dòng `// nosemgrep: <rule-id> -- <lý do>` ngay trên dòng bị cờ (hoặc `paths.exclude` / `--exclude-rule` kèm lý do trong YAML/script). Không tắt rule hàng loạt.
+- ZAP: thêm một dòng vào `.zap/rules.tsv` (`<plugin id><TAB>IGNORE|WARN|FAIL<TAB><lý do>`); lý do phải dẫn tới `D-xxx` hoặc mục có thật trong `docs/security.md` §6. Luật Medium/High chưa phân loại để `FAIL`, không hạ xuống IGNORE khi chưa phân tích.
+
+Test hồi quy rút ra từ ZAP: `frontend/src/lib/formMethod.test.ts` đòi mọi `<form onSubmit>` có `method="post"` (D-088, PH-11).
 
 ## Kiểm drift migration
 

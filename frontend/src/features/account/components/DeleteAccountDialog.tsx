@@ -92,7 +92,13 @@ export function DeleteAccountDialog({
       busy={busy}
       onClose={onCancel}
     >
-      <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4" aria-busy={busy}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="mt-4 space-y-4"
+        aria-busy={busy}
+      >
         <FormError>{formError}</FormError>
         {orderCodes ? (
           <div

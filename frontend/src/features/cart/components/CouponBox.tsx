@@ -60,7 +60,7 @@ export function CouponBox() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={onApply} noValidate className="space-y-2">
+        <form method="post" onSubmit={onApply} noValidate className="space-y-2">
           <label htmlFor={inputId} className="block text-sm font-medium text-coffee-900">
             Mã giảm giá
           </label>

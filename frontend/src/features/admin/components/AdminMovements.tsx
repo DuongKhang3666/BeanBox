@@ -252,6 +252,7 @@ export function AdminMovements() {
       </div>
 
       <form
+        method="post"
         role="search"
         aria-label="Bộ lọc lịch sử tồn kho"
         onSubmit={(e) => e.preventDefault()}

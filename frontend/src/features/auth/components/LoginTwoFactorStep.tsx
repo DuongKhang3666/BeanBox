@@ -120,7 +120,13 @@ export function LoginTwoFactorStep({
           : "Nhập một mã dự phòng bạn đã lưu khi bật xác thực 2 lớp. Mỗi mã chỉ dùng được một lần."
       }
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={submitting}>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4"
+        aria-busy={submitting}
+      >
         <FormError>{formError}</FormError>
         <TextField
           id="twoFactorCode"

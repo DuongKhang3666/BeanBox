@@ -167,7 +167,7 @@ export function OrderNotes({ code }: { code: string }) {
         Chỉ nhân viên nhìn thấy, khách hàng không bao giờ thấy. Ghi chú không thể sửa sau khi lưu.
       </p>
       {list}
-      <form onSubmit={onSubmit} noValidate className="space-y-2">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-2">
         <Label htmlFor="on-body">Thêm ghi chú</Label>
         <textarea
           id="on-body"
