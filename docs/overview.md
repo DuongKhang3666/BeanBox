@@ -2,11 +2,11 @@
 
 > Trang này dành cho người muốn nắm nhanh dự án trong vài phút (ví dụ người phỏng vấn). Chi tiết từng quyết định ở [decisions.md](decisions.md); cách chạy demo ở [README](../README.md).
 
-BeanBox là web thương mại điện tử bán hạt cà phê, dụng cụ pha chế và phụ kiện (giao diện tiếng Việt, tiền VND). Dự án gồm storefront Next.js, REST API Express + Prisma + PostgreSQL và khu quản trị có phân tích kinh doanh. Dự án chạy trên localhost: thanh toán (VNPay giả, MoMo giả, chuyển khoản VietQR demo) và vận chuyển (mã vận đơn, hành trình) đều là giả lập, nhưng được viết để đi qua đúng logic như khi nối nhà cung cấp thật: giá tính ở server, đặt đơn idempotent, giữ tồn kho trong transaction, callback thanh toán có chữ ký, phiên đăng nhập với refresh token xoay vòng và xác thực 2 lớp. Có 84 quyết định kỹ thuật (D-001 đến D-084) được ghi lại cùng đánh đổi. **Trạng thái dự án: đã hoàn thiện và đóng roadmap (2026-11-23); chỉ bảo trì** (sửa lỗi, cập nhật phụ thuộc), xem [roadmap-next.md](roadmap-next.md).
+BeanBox là web thương mại điện tử bán hạt cà phê, dụng cụ pha chế và phụ kiện (giao diện tiếng Việt, tiền VND). Dự án gồm storefront Next.js, REST API Express + Prisma + PostgreSQL và khu quản trị có phân tích kinh doanh. Dự án chạy trên localhost: thanh toán (VNPay giả, MoMo giả, chuyển khoản VietQR demo) và vận chuyển (mã vận đơn, hành trình) đều là giả lập, nhưng được viết để đi qua đúng logic như khi nối nhà cung cấp thật: giá tính ở server, đặt đơn idempotent, giữ tồn kho trong transaction, callback thanh toán có chữ ký, phiên đăng nhập với refresh token xoay vòng và xác thực 2 lớp. Có 85 quyết định kỹ thuật (D-001 đến D-085) được ghi lại cùng đánh đổi. **Trạng thái dự án: roadmap R-01..R-24 đã đóng (2026-11-23); đang mở lại cho Đợt 6 – Bảo mật (D-085, 2026-12-03), bước 1 (tài liệu) xong, bước 2 và 3 chưa làm.** Chưa có SAST, DAST hay SBOM; xem [security.md](security.md) và [roadmap-next.md](roadmap-next.md).
 
 ## Quyết định theo chủ đề
 
-Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). Phần cuối liệt kê các quyết định còn lại để bảng phủ đủ D-001 đến D-084.
+Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). Phần cuối liệt kê các quyết định còn lại để bảng phủ đủ D-001 đến D-085.
 
 ### Bảo mật và phiên đăng nhập
 
@@ -19,6 +19,7 @@ Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). 
 | [D-063](decisions.md#d-063-xác-thực-2-lớp-totp-cho-staff-và-admin)                                                              | TOTP RFC 6238 tự cài, secret mã hóa AES-GCM, chống dùng lại bằng `lastStep`, mã dự phòng dùng một lần, đăng nhập 2 bước.                    |
 | [D-070](decisions.md#d-070-bắt-buộc-2fa-cho-admin-bằng-cờ-require_admin_2fa)                                                    | Cờ `REQUIRE_ADMIN_2FA` (mặc định tắt) bắt buộc Admin bật 2FA trước khi vào `/admin`.                                                        |
 | [D-022](decisions.md#d-022-quản-lý-người-dùng)                                                                                  | Quản lý người dùng: không để mất ADMIN cuối cùng, khóa chéo hai Admin được chặn bằng `FOR UPDATE`.                                          |
+| [D-085](decisions.md#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật) | Mở lại dự án cho Đợt 6 – Bảo mật: threat model STRIDE, bảng kiểm ASVS 5.0.0 L2, quy tắc "không bằng chứng thì không Đạt" ([security.md](security.md)) |
 
 ### Tiền, đơn hàng và tồn kho
 
@@ -191,6 +192,7 @@ Kế hoạch từng đợt đã được gỡ khỏi repo khi chốt dự án (c
 | 3 (2026-11-23)             | Demo một lệnh, README có ảnh, overview, ghim SHA Actions và Trivy, `trackingNumber` unique, `robots.txt`, `REQUIRE_ADMIN_2FA`                         | D-066..D-070 |
 | 4 (2026-11-23)             | Ghi chú nội bộ, in phiếu hàng loạt, CSV sản phẩm, tách file lớn và hộp thoại chung, cache HTTP, khóa theo mã đơn, "Mua lại", giá vốn và lợi nhuận gộp | D-071..D-078 |
 | 5 (2026-11-23)             | Tắt êm server, đối soát giá sale, avatar an toàn, độ tươi hạt, E2E mobile và WebKit, đo tải; chốt dự án                                               | D-079..D-083 |
+| 6 (2026-12-03)             | Bảo mật, bước 1 (chỉ tài liệu): [security.md](security.md) gồm STRIDE, ASVS 5.0.0 L2, Top 10:2025, rủi ro chấp nhận, danh sách khoảng trống; bước 2 và 3 chưa làm; D-085 |
 
 ## Đọc tiếp
 
@@ -198,5 +200,6 @@ Kế hoạch từng đợt đã được gỡ khỏi repo khi chốt dự án (c
 - [architecture.md](architecture.md): kiến trúc, xác thực, giá và đơn hàng, thanh toán.
 - [api-contract.md](api-contract.md) và [db-schema.md](db-schema.md): nguồn sự thật cho API và DB.
 - [testing.md](testing.md): kết quả kiểm thử, đo hiệu năng 100.000 đơn.
-- [roadmap-next.md](roadmap-next.md): roadmap đã đóng, việc đã làm và việc chủ dự án chốt không làm.
+- [security.md](security.md): mô hình đe dọa STRIDE, bảng kiểm ASVS 5.0.0 L2, ánh xạ Top 10:2025, rủi ro chấp nhận và khoảng trống bảo mật.
+- [roadmap-next.md](roadmap-next.md): roadmap đã đóng (dự án mở lại cho Đợt 6 – Bảo mật), việc đã làm và việc chủ dự án chốt không làm.
 - [payments-setup.md](payments-setup.md): cấu hình sandbox và chế độ thanh toán giả.

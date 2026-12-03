@@ -88,6 +88,7 @@
 - [D-082 Độ tươi hạt cà phê](#d-082-độ-tươi-hạt-cà-phê)
 - [D-083 E2E mobile 390 px, smoke WebKit, warm-up khởi động nguội, đo tải đặt hàng đồng thời](#d-083-e2e-mobile-390-px-smoke-webkit-warm-up-khởi-động-nguội-đo-tải-đặt-hàng-đồng-thời)
 - [D-084 Seed "nhiều" cho demo/dev (`seed:rich`)](#d-084-seed-nhiều-cho-demodev-seedrich)
+- [D-085 Mở lại dự án cho Đợt 6 – Bảo mật](#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật)
 
 ---
 
@@ -1418,3 +1419,21 @@
 - **Không làm:** seed rich cho production hoặc có cờ ghi đè; xóa/reset dữ liệu cũ (`db:reset` đã có); ảnh sản phẩm riêng (dùng lại ảnh seed theo danh mục gốc, nên mọi sản phẩm cùng nhóm cùng ảnh); thay generator SQL bằng seed này (generator vẫn cần cho 100.000 đơn đo hiệu năng, D-054).
 - **Đánh đổi:** đơn lịch sử của seed rich nằm trên cả sản phẩm cơ bản và rich nhưng không trừ tồn, nên số tồn và lịch sử đơn không khớp (đã ghi ở README/testing). Mã giảm giá "hết lượt" (`LIMIT50`...) có `usedCount = usageLimit` mà không có `CouponRedemption` tương ứng.
 - **Docs bị ảnh hưởng:** `README.md` (Dữ liệu mẫu, hướng dẫn áp lên DB dev), `testing.md`, `overview.md`.
+
+## D-085 Mở lại dự án cho Đợt 6 – Bảo mật
+
+- **Ngày:** 2026-12-03 · **Người chốt:** Chủ dự án
+- **Trạng thái:** Áp dụng. Đợt 6 đang chạy: bước 1 (chỉ tài liệu) đã xong, bước 2 và 3 chưa làm.
+- **Bối cảnh:** Dự án được ghi là hoàn thiện và chỉ bảo trì khi đóng roadmap (Đợt 5, D-083, 2026-11-23). Rà soát D-045 (2026-11-20) là lần duy nhất xem bảo mật có hệ thống, trước nhiều thay đổi lớn (2FA, xóa/xuất tài khoản, nhập CSV, mua lại, cổng giả...). Chủ dự án quyết định mở lại để làm một đợt bảo mật có chuẩn tham chiếu và có bằng chứng, phục vụ portfolio.
+- **Quyết định:**
+  1. **Ba bước tuần tự.** Bước 1 (chỉ tài liệu, không sửa mã/test/CI): [`security.md`](security.md) gồm threat model STRIDE, bảng kiểm ASVS, ánh xạ Top 10, rủi ro chấp nhận, danh sách khoảng trống. Bước 2: (C) SAST Semgrep, (D) DAST ZAP baseline, (E) test ma trận phân quyền chống hồi quy, gồm cả IDOR cho route Đợt 2–4. Bước 3: (G) sự kiện xác thực vào audit, (H) siết container, (I) chặn mật khẩu phổ biến, (J) mã hóa lại ảnh bằng sharp, (K) chuỗi cung ứng (`npm audit` mức high ở phụ thuộc production chặn CI, Trivy chặn CRITICAL có bản vá, SBOM, `SECURITY.md`, quy trình ngoại lệ có hạn), (F) fuzz đầu vào với seed cố định.
+  2. **Chuẩn tham chiếu:** OWASP ASVS **5.0.0** mức L2, chọn lọc các yêu cầu L1 và L2 áp dụng được (không trộn số mục của 4.0.3), và OWASP Top 10:**2025** (bản chính thức, đã xác minh ngày 2026-12-03 từ repo `OWASP/Top10`). Mã và cột level lấy từ file CSV đính kèm release `v5.0.0_release` của `OWASP/ASVS`; URL và ngày tra cứu ghi ở `security.md` §1.
+  3. **Quy tắc "không bằng chứng thì không Đạt".** Một yêu cầu chỉ được `Đạt` khi có đường dẫn mã/cấu hình cùng tên hàm hoặc khóa, và (với hành vi runtime) một test cụ thể đang tồn tại và đã chạy xanh. Có mã mà thiếu test thì `Một phần`. Không suy ra từ tài liệu quyết định.
+  4. **Ngoài phạm vi:** TLS/HSTS preload thật trên domain công khai, WAF, pentest bên thứ ba, SIEM và log tập trung, backup off-site, yêu cầu pháp lý, chạy nhiều instance. Dự án vẫn là portfolio chạy localhost.
+  5. **Đóng ở cuối Đợt 6:** khi bước 3 xong, trạng thái dự án trở lại "chỉ bảo trì" và bảng ở `security.md` được cập nhật bằng kết quả đo thật (không ghi có SAST/DAST/SBOM trước khi chúng chạy).
+- **Kết quả bước 1 (2026-12-03):** 91 dòng ASVS (47 Đạt, 20 Một phần, 17 Không đạt, 7 N/A; N/A gộp theo nhóm), 59 dòng STRIDE (37 đã xử lý, 5 một phần, 7 chấp nhận, 10 mở), 10 phát hiện mới (PH-01..PH-10) chưa nằm trong C–K. Điểm đáng chú ý: sự kiện xác thực chưa vào audit; không có `cap_drop`/`no-new-privileges`/`read_only` trong compose; `npm audit --omit=dev` của backend có 4 cảnh báo (1 critical, 3 high), frontend 0; mục (g) của D-045 mục 6 không còn đúng như khi ghi nhận. Chưa có SAST, DAST, SBOM; Trivy và `npm audit` trong CI vẫn chỉ báo cáo.
+- **Hệ quả/rủi ro:**
+  - Roadmap R-01..R-24 vẫn đóng; Đợt 6 là việc bảo mật riêng, không mở lại tính năng.
+  - Bước 2 và 3 có thể đổi mã và CI (ví dụ `passwordSchema`, `auth.service.ts`, compose, workflow); mỗi thay đổi phải có test và cập nhật `security.md`, không đổi hợp đồng API nếu không nêu rõ.
+  - Các phát hiện PH-xx cần chủ dự án quyết: sửa ở bước 3 hay chấp nhận có ghi quyết định.
+- **Docs bị ảnh hưởng:** `security.md` (mới), `README.md`, `overview.md` (trạng thái và bảng lịch sử), `roadmap-next.md` (trạng thái), `testing.md` (trỏ tới `security.md`), `architecture.md` (liên kết).

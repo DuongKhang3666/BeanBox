@@ -4,9 +4,9 @@
 - HEAD: 6fd1313
 - Phạm vi rà soát: bảo mật, hiệu năng backend/DB, frontend UX/SEO/a11y, vận hành/CI/deploy, test, tài liệu, tính năng TMĐT.
 
-## Trạng thái: ĐÓNG (2026-11-23)
+## Trạng thái: roadmap ĐÓNG (2026-11-23); dự án mở lại cho Đợt 6 – Bảo mật (2026-12-03)
 
-Roadmap này đã đóng sau Đợt 5. Dự án ở trạng thái hoàn thiện và chỉ bảo trì (sửa lỗi, cập nhật phụ thuộc từ Dependabot); không mở tính năng mới. Mỗi mục R-01..R-24 có dòng "Trạng thái cuối" ngay dưới tiêu đề; các dòng "Trạng thái" cũ bên dưới giữ nguyên làm lịch sử. Phần (b) R-25..R-37 giữ "Ngoài phạm vi".
+Roadmap R-01..R-24 đã đóng sau Đợt 5 và không mở thêm tính năng. Từ 2026-12-03 dự án được mở lại riêng cho Đợt 6 – Bảo mật theo [D-085](decisions.md#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật); bước 1 (tài liệu) xong ở [security.md](security.md), bước 2 và 3 chưa làm. Khi Đợt 6 xong, dự án trở lại chỉ bảo trì. Mỗi mục R-01..R-24 có dòng "Trạng thái cuối" ngay dưới tiêu đề; các dòng "Trạng thái" cũ bên dưới giữ nguyên làm lịch sử. Phần (b) R-25..R-37 giữ "Ngoài phạm vi".
 
 Tóm tắt theo đợt:
 

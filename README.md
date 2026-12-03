@@ -6,7 +6,7 @@ BeanBox là web thương mại điện tử bán hạt cà phê, dụng cụ pha
 
 Mọi thanh toán và vận chuyển trong bản demo đều là giả lập (cổng VNPay/MoMo giả, chuyển khoản VietQR demo, mã vận đơn và hành trình mô phỏng), không có tiền thật và không gọi dịch vụ ngoài. Phần lõi (giá, tồn kho, thanh toán, phiên đăng nhập) vẫn đi qua đúng logic như khi dùng nhà cung cấp thật; xem [tổng quan quyết định kỹ thuật](docs/overview.md).
 
-**Trạng thái:** dự án đã hoàn thiện và chỉ bảo trì: chỉ nhận cập nhật phụ thuộc từ Dependabot ([roadmap đã đóng](docs/roadmap-next.md), 2026-11-23). Số liệu kiểm thử và đo tải ở [Kiểm thử và CI](#kiểm-thử-và-ci).
+**Trạng thái:** roadmap tính năng đã đóng (2026-11-23, [roadmap](docs/roadmap-next.md)); dự án đang mở lại cho Đợt 6 – Bảo mật (D-085): bước 1 (tài liệu [security.md](docs/security.md): STRIDE, ASVS 5.0.0 L2, Top 10:2025) xong, bước 2 và 3 chưa làm. Hiện chưa có SAST, DAST hay SBOM. Số liệu kiểm thử và đo tải ở [Kiểm thử và CI](#kiểm-thử-và-ci).
 
 ## Mục lục
 
@@ -373,3 +373,4 @@ Dự án này là portfolio chạy localhost, không có bản demo công khai. 
 - [Cấu hình thanh toán sandbox](docs/payments-setup.md)
 - [Hướng dẫn chụp lại ảnh màn hình](docs/screenshots/README.md)
 - [Tổng quan và lịch sử phát triển theo đợt](docs/overview.md); [roadmap đã đóng](docs/roadmap-next.md)
+- [Bảo mật: threat model, ASVS, rủi ro chấp nhận, khoảng trống](docs/security.md)

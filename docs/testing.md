@@ -51,6 +51,8 @@ Ghi chú (2026-11-21): vitest frontend chạy mặc định 16 worker trên máy
 
 ### Test bảo mật phiên và cache (D-045)
 
+Bảng kiểm ASVS và mô hình đe dọa ở [security.md](security.md) dẫn từng yêu cầu tới test cụ thể trong các file dưới đây; hiện chưa có SAST, DAST hay test ma trận phân quyền riêng cho mọi route (dự kiến ở Đợt 6 bước 2).
+
 - `backend/tests/sessionRevocation.integration.test.ts`: access token gắn với phiên; logout, reset-password, change-password (phiên khác 401, phiên hiện tại 200), dùng lại refresh token, refresh hết hạn đều chặn access token ngay; user bị khóa vẫn 403. Test tự ký token (`authMiddleware`, `securityHardening`) phải tạo một `RefreshToken` thật với `familyId = sid`; thu hồi phiên của user (khóa/đổi role) làm access token cũ trả 401 (không còn 403).
 - `backend/tests/cacheControl.integration.test.ts`: response riêng tư có `no-store`, GET catalog/`settings/public`/`locations` không bị ép.
 - `backend/tests/envSecrets.test.ts`: `COOKIE_SECURE=false` ở production bị từ chối; `AUTH_RATE_LIMIT_PER_MIN`.
