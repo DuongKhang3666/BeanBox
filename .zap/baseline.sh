@@ -11,6 +11,7 @@ OUT="${2:-zap-out}"
 WEB="${ZAP_WARM_URL:-http://127.0.0.1:3300}"
 IMAGE='ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c'
 mkdir -p "$OUT"
+OUT_ABS="$(cd "$OUT" && pwd)"
 cp .zap/rules.tsv "$OUT/rules.tsv"
 # ZAP chạy bằng user zap (uid 1000) trong container: thư mục kết quả phải ghi được.
 chmod -R a+rwX "$OUT" 2>/dev/null || true
@@ -27,7 +28,7 @@ for p in / /gio-hang /dang-nhap /dang-ky /lien-he /admin /robots.txt /sitemap.xm
 done
 
 # Git Bash trên Windows không được đổi đường dẫn trong container.
-MSYS_NO_PATHCONV=1 docker run --rm --network "${PROJECT}_default" -v "$PWD/$OUT:/zap/wrk:rw" "$IMAGE" \
+MSYS_NO_PATHCONV=1 docker run --rm --network "${PROJECT}_default" -v "$OUT_ABS:/zap/wrk:rw" "$IMAGE" \
   zap-baseline.py -t http://frontend:3000 -c rules.tsv -r report.html -J report.json -I -j -m 3 -T 10
 code=$?
 [ -f "$OUT/report.json" ] && node .zap/summarize.mjs "$OUT/report.json" > "$OUT/summary.md"
