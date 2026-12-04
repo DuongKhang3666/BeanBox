@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { prisma } from '../../lib/prisma.js';
-import { hashBackupCode, normalizeBackupCode } from '../../lib/backupCodes.js';
+import { findMatchingBackupCode, normalizeBackupCode } from '../../lib/backupCodes.js';
 import { decryptSecret, encryptSecret } from '../../lib/secretBox.js';
 import { generateOpaqueToken, sha256Hex } from '../../lib/tokens.js';
 import { verifyTotp } from '../../lib/totp.js';
@@ -92,8 +92,16 @@ export async function consumeCode(
   if (backup !== undefined) {
     const normalized = normalizeBackupCode(backup);
     if (!normalized) return null;
+    // D-091: mã lưu có muối nên không tra bằng so sánh bằng ở DB; lấy các mã chưa dùng (tối đa 10),
+    // so khớp hằng thời gian trong bộ nhớ, rồi chiếm đúng dòng đó nguyên tử (usedAt còn null).
+    const unused = await db.twoFactorBackupCode.findMany({
+      where: { userId: user.id, usedAt: null },
+      select: { id: true, codeHash: true },
+    });
+    const matchId = findMatchingBackupCode(normalized, unused, totpKey());
+    if (matchId === null) return null;
     const claimed = await db.twoFactorBackupCode.updateMany({
-      where: { userId: user.id, codeHash: hashBackupCode(normalized), usedAt: null },
+      where: { id: matchId, usedAt: null },
       data: { usedAt: now },
     });
     return claimed.count === 1 ? 'backup' : null;

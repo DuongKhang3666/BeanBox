@@ -1,14 +1,23 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
 import { API, ORIGIN } from './authHelpers.js';
 import { createFixtures, dataOf, errOf, type Who } from './checkoutHelpers.js';
+import {
+  EXIF_MARKER,
+  hugePixelPng,
+  jpegWithExif,
+  tinyJpeg,
+  tinyPng,
+  tinyWebp,
+} from './imageFixtures.js';
 
 const PREFIX = 'tm4p-';
 const BIG = {
@@ -54,6 +63,11 @@ const upload = (buf: Buffer, contentType: string, who: Who = staff.who, target: 
     .set(who.auth ?? {})
     .set('Content-Type', contentType)
     .send(buf);
+
+async function readdirRecursive(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+}
 
 let seq = 0;
 async function mkProduct(over: Record<string, unknown> = {}): Promise<Json> {
@@ -1179,19 +1193,12 @@ describe('ảnh sản phẩm', () => {
 });
 
 describe('POST /admin/uploads', () => {
-  const jpeg = Buffer.concat([
-    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
-    Buffer.from('JFIF'),
-  ]);
-  const png = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.from('IHDR-data'),
-  ]);
-  const webp = Buffer.concat([
-    Buffer.from('RIFF'),
-    Buffer.from([0x1a, 0x00, 0x00, 0x00]),
-    Buffer.from('WEBPVP8 '),
-  ]);
+  let jpeg: Buffer;
+  let png: Buffer;
+  let webp: Buffer;
+  beforeAll(async () => {
+    [jpeg, png, webp] = await Promise.all([tinyJpeg(), tinyPng(), tinyWebp()]);
+  });
   const URL_RE = /^\/uploads\/products\/\d{4}\/\d{2}\/[0-9a-f]{32}\.(jpg|png|webp)$/;
   const fileOf = (url: string) => path.join(uploadsDir, url.replace('/uploads/', ''));
   const invalid = (res: request.Response) => {
@@ -1203,31 +1210,34 @@ describe('POST /admin/uploads', () => {
   };
 
   it.each([
-    ['image/jpeg', jpeg, 'jpg'],
-    ['image/png', png, 'png'],
-    ['image/webp', webp, 'webp'],
+    ['image/jpeg', 'jpeg', 'jpg'],
+    ['image/png', 'png', 'png'],
+    ['image/webp', 'webp', 'webp'],
   ] as const)(
-    '%s hợp lệ -> 201, file tồn tại, phục vụ được qua /uploads',
-    async (type, buf, ext) => {
+    '%s hợp lệ -> 201, file (đã mã hóa lại) tồn tại, phục vụ được qua /uploads',
+    async (type, format, ext) => {
+      const buf = { jpeg, png, webp }[format];
       const res = await upload(buf, type);
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       const data = dataOf(res);
+      const file = fileOf(data.url);
+      const stored = readFileSync(file);
       expect(data).toEqual({
         url: expect.stringMatching(URL_RE),
         contentType: type,
-        size: buf.length,
+        size: stored.length, // kích thước bản đã mã hóa lại, không phải bản gốc
       });
       expect(data.url.endsWith(`.${ext}`)).toBe(true);
 
-      const file = fileOf(data.url);
       expect(file.startsWith(uploadsDir)).toBe(true);
       expect(existsSync(file)).toBe(true);
-      expect(readFileSync(file).equals(buf)).toBe(true);
+      const meta = await sharp(stored).metadata();
+      expect([meta.format, meta.width, meta.height]).toEqual([format, 16, 8]);
 
       const served = await request(app).get(data.url);
       expect(served.status).toBe(200);
       expect(served.headers['content-type']).toContain(type);
-      expect(Buffer.from(served.body as Buffer).equals(buf)).toBe(true);
+      expect(Buffer.from(served.body as Buffer).equals(stored)).toBe(true);
     },
   );
 
@@ -1268,17 +1278,135 @@ describe('POST /admin/uploads', () => {
     invalid(await upload(Buffer.from([0xff, 0xd8]), 'image/jpeg'));
   });
 
-  it('đúng 5 MB được nhận; > 5 MB -> 413 PAYLOAD_TOO_LARGE', async () => {
+  it('đúng 5 MB được nhận (ảnh thật + đệm); > 5 MB -> 413 PAYLOAD_TOO_LARGE', async () => {
     const limit = 5 * 1024 * 1024;
     const exact = Buffer.concat([jpeg, Buffer.alloc(limit - jpeg.length)]);
     const ok = await upload(exact, 'image/jpeg');
     expect(ok.status).toBe(201);
-    expect(dataOf(ok).size).toBe(limit);
+    // phần đệm sau EOI bị loại khi mã hóa lại
+    expect(dataOf(ok).size).toBeLessThan(limit);
 
     const big = Buffer.concat([jpeg, Buffer.alloc(limit + 1 - jpeg.length)]);
     const res = await upload(big, 'image/jpeg');
     expect(res.status).toBe(413);
     expect(errOf(res).code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  describe('mã hóa lại bằng sharp (D-093)', () => {
+    const stored = (res: request.Response) => readFileSync(fileOf(dataOf(res).url as string));
+
+    it('JPEG có EXIF (GPS, Orientation, chuỗi nhận dạng) -> bản lưu không còn EXIF và đã xoay đúng', async () => {
+      const src = await jpegWithExif();
+      const before = await sharp(src).metadata();
+      expect([before.width, before.height, before.orientation]).toEqual([40, 20, 6]);
+      expect(before.exif).toBeDefined();
+      expect(src.includes(Buffer.from(EXIF_MARKER))).toBe(true);
+
+      const res = await upload(src, 'image/jpeg');
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const out = stored(res);
+      const after = await sharp(out).metadata();
+      expect(after.exif).toBeUndefined();
+      expect(after.icc).toBeUndefined();
+      expect(after.xmp).toBeUndefined();
+      expect(after.orientation).toBeUndefined();
+      expect(out.includes(Buffer.from('Exif'))).toBe(false);
+      expect(out.includes(Buffer.from(EXIF_MARKER))).toBe(false);
+      // Orientation 6: ảnh 40x20 (đỏ | xanh) hiển thị thành 20x40, đỏ ở trên, xanh ở dưới
+      expect([after.width, after.height]).toEqual([20, 40]);
+      const { data, info } = await sharp(out).raw().toBuffer({ resolveWithObject: true });
+      const px = (x: number, y: number) => [
+        ...data.subarray((y * info.width + x) * info.channels).subarray(0, 3),
+      ];
+      const [r1, g1, b1] = px(10, 5) as [number, number, number];
+      const [r2, g2, b2] = px(10, 35) as [number, number, number];
+      expect(r1).toBeGreaterThan(200);
+      expect(g1 + b1).toBeLessThan(60);
+      expect(b2).toBeGreaterThan(200);
+      expect(r2 + g2).toBeLessThan(60);
+    });
+
+    it('polyglot: dữ liệu nối sau ảnh (ZIP/PHP/HTML) không có trong file lưu', async () => {
+      const payload = Buffer.from(
+        'PK\x03\x04<?php system($_GET["c"]); ?><script>alert(1)</script>BB-POLYGLOT-PAYLOAD',
+        'latin1',
+      );
+      for (const [type, buf] of [
+        ['image/jpeg', jpeg],
+        ['image/png', png],
+        ['image/webp', webp],
+      ] as const) {
+        const res = await upload(Buffer.concat([buf, payload]), type);
+        expect(res.status, type).toBe(201);
+        const out = stored(res);
+        expect(out.includes(Buffer.from('BB-POLYGLOT-PAYLOAD'))).toBe(false);
+        expect(out.includes(Buffer.from('<?php'))).toBe(false);
+        expect(out.includes(Buffer.from('PK', 'latin1'))).toBe(false);
+        expect((await sharp(out).metadata()).format).toBe(type.split('/')[1]);
+      }
+    });
+
+    it('chunk/comment văn bản trong ảnh không còn trong file lưu', async () => {
+      const text = 'BB-COMMENT-PAYLOAD-<script>';
+      const withText = await sharp(png)
+        .withExif({ IFD0: { ImageDescription: text } })
+        .png()
+        .toBuffer();
+      expect(withText.includes(Buffer.from(text))).toBe(true);
+      const res = await upload(withText, 'image/png');
+      expect(res.status).toBe(201);
+      expect(stored(res).includes(Buffer.from('BB-COMMENT-PAYLOAD'))).toBe(false);
+    });
+
+    it('chỉ có header ảnh, thân hỏng hoặc cụt -> 400, không ghi file', async () => {
+      const before = (await readdirRecursive(uploadsDir)).length;
+      const big = await sharp({
+        create: { width: 64, height: 64, channels: 3, background: '#123456' },
+      })
+        .jpeg()
+        .toBuffer();
+      invalid(await upload(big.subarray(0, Math.floor(big.length / 2)), 'image/jpeg'));
+      invalid(await upload(Buffer.concat([png.subarray(0, 33), Buffer.alloc(40, 7)]), 'image/png'));
+      invalid(
+        await upload(Buffer.concat([webp.subarray(0, 20), Buffer.alloc(40, 7)]), 'image/webp'),
+      );
+      invalid(
+        await upload(Buffer.concat([jpeg.subarray(0, 4), Buffer.alloc(64, 1)]), 'image/jpeg'),
+      );
+      expect((await readdirRecursive(uploadsDir)).length).toBe(before);
+    });
+
+    it('Content-Type png nhưng dữ liệu jpeg -> 400 (cả khi header giả magic PNG)', async () => {
+      invalid(await upload(jpeg, 'image/png'));
+      // magic PNG hợp lệ ở đầu nhưng thực chất không phải PNG giải mã được
+      invalid(await upload(Buffer.concat([png.subarray(0, 8), jpeg]), 'image/png'));
+    });
+
+    it('vượt 40 MP -> 400 với thông báo riêng, không ghi file', async () => {
+      const huge = await hugePixelPng();
+      expect(huge.length).toBeLessThan(5 * 1024 * 1024);
+      const res = await upload(huge, 'image/png');
+      expect(res.status).toBe(400);
+      expect(errOf(res).code).toBe('VALIDATION_ERROR');
+      expect(errOf(res).details).toEqual([
+        { field: 'file', message: 'Ảnh có quá nhiều điểm ảnh (tối đa 40 megapixel)' },
+      ]);
+    });
+
+    it('ảnh có cạnh dài > 2560 px bị thu nhỏ; ảnh nhỏ không bị phóng to', async () => {
+      const wide = await sharp({
+        create: { width: 3000, height: 1000, channels: 3, background: '#778899' },
+      })
+        .png()
+        .toBuffer();
+      const res = await upload(wide, 'image/png');
+      expect(res.status).toBe(201);
+      const m = await sharp(stored(res)).metadata();
+      expect([m.width, m.height]).toEqual([2560, 853]);
+      const small = await upload(jpeg, 'image/jpeg');
+      const ms = await sharp(stored(small)).metadata();
+      expect([ms.width, ms.height]).toEqual([16, 8]);
+    });
   });
 
   it('CUSTOMER 403, không token 401; STAFF và ADMIN được', async () => {

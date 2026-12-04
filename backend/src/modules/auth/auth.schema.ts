@@ -1,18 +1,23 @@
 import { z } from 'zod';
-import { passwordSchema } from '../../lib/password.js';
+import { PASSWORD_MAX_LENGTH, passwordEmailError, passwordSchema } from '../../lib/password.js';
 import { phoneSchema } from '../../lib/phone.js';
 import { emailSchema } from '../../lib/validation.js';
 
-export const registerSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, 'Họ tên tối thiểu 2 ký tự')
-    .max(100, 'Họ tên tối đa 100 ký tự'),
-  email: emailSchema,
-  password: passwordSchema,
-  phone: phoneSchema.optional(),
-});
+export const registerSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Họ tên tối thiểu 2 ký tự')
+      .max(100, 'Họ tên tối đa 100 ký tự'),
+    email: emailSchema,
+    password: passwordSchema,
+    phone: phoneSchema.optional(),
+  })
+  .superRefine((d, ctx) => {
+    const message = passwordEmailError(d.password, d.email);
+    if (message !== null) ctx.addIssue({ code: 'custom', path: ['password'], message });
+  });
 
 export const loginSchema = z.object({
   email: emailSchema,
@@ -32,7 +37,7 @@ export const verifyEmailSchema = z.object({ token: tokenSchema });
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(72),
+    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(PASSWORD_MAX_LENGTH),
     newPassword: passwordSchema,
   })
   .refine((d) => d.newPassword !== d.currentPassword, {

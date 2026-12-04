@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeDetail } from "@/features/catalog/fixtures";
 
@@ -123,5 +125,44 @@ describe("fetchRasterImage", () => {
       vi.fn(async () => Promise.reject(new Error("net"))),
     );
     expect(await fetchRasterImage("/uploads/a.png")).toBeNull();
+  });
+});
+
+describe("fetchRasterImage: không theo redirect (D-091, PH-04)", () => {
+  let server: Server | undefined;
+  const hits: string[] = [];
+
+  async function listen(): Promise<string> {
+    server = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      if (req.url === "/uploads/redirect.png") {
+        res.writeHead(302, { Location: "/uploads/followed.png" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(PNG_1PX);
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+  }
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    hits.length = 0;
+    if (server) await new Promise((resolve) => server!.close(resolve));
+    server = undefined;
+  });
+
+  it("máy chủ trả 302 -> trả null và KHÔNG gọi tới địa chỉ chuyển hướng", async () => {
+    vi.stubEnv("API_INTERNAL_URL", await listen());
+    expect(await fetchRasterImage("/uploads/redirect.png")).toBeNull();
+    expect(hits).toEqual(["/uploads/redirect.png"]);
+  });
+
+  it("đối chứng: không có redirect thì ảnh PNG đọc được", async () => {
+    vi.stubEnv("API_INTERNAL_URL", await listen());
+    expect(await fetchRasterImage("/uploads/plain.png")).toMatch(/^data:image\/png;base64,/);
+    expect(hits).toEqual(["/uploads/plain.png"]);
   });
 });

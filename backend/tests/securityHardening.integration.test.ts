@@ -15,6 +15,7 @@ import { ACCESS_TOKEN_AUDIENCE, ACCESS_TOKEN_ISSUER } from '../src/lib/tokens.js
 import { signVnpay } from '../src/modules/payments/vnpay.js';
 import { API, bearer, ORIGIN, PW, registerUser, rtOf, setCookies } from './authHelpers.js';
 import { createFixtures, dataOf, errOf, type Who } from './checkoutHelpers.js';
+import { tinyJpeg, tinyPng } from './imageFixtures.js';
 
 /** M6 (D-020): kiểm tra cứng hóa: rate limit, header, cookie, CORS, upload, chữ ký, JWT, log, mass assignment. */
 
@@ -454,11 +455,12 @@ describe('mass assignment', () => {
 
 // ---------------------------------------------------------------------------------------------
 describe('upload và file tĩnh', () => {
-  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1)]);
-  const PNG = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.alloc(64, 2),
-  ]);
+  // D-093: ảnh được giải mã và mã hóa lại nên cần ảnh thật (nhỏ, sinh tất định bằng sharp)
+  let JPEG: Buffer;
+  let PNG: Buffer;
+  beforeAll(async () => {
+    [JPEG, PNG] = await Promise.all([tinyJpeg(), tinyPng()]);
+  });
   const up = (type: string, body: Buffer, who: Who = staff.who) =>
     request(app)
       .post(`${API}/admin/uploads`)
@@ -655,6 +657,36 @@ describe('log không chứa bí mật', () => {
     expect(lines.length).toBeGreaterThan(0); // đã bắt được log thật
     for (const s of [SECRET_PW, SECRET_TOKEN, SECRET_SIG]) expect(all).not.toContain(s);
     expect(all).not.toMatch(/authorization|set-cookie|cookie/i);
+  });
+
+  it('PH-05: GET /orders/track?code&phone ghi dòng log không có SĐT/mã đơn nhưng còn tên tham số', async () => {
+    const lines: string[] = [];
+    const sym = pino.symbols.streamSym as unknown as keyof typeof logger;
+    const L = logger as unknown as Record<symbol | string, unknown>;
+    const origStream = L[sym as unknown as symbol];
+    const origLevel = logger.level;
+    L[sym as unknown as symbol] = { write: (s: string) => lines.push(s) };
+    logger.level = 'info';
+    try {
+      const logged = createApp({ ...ALL_BIG });
+      await request(logged)
+        .get(`${API}/orders/track`)
+        .query({ code: 'BB-261110-ZZZZ', phone: '0987654321' });
+      await request(logged)
+        .get(`${API}/products`)
+        .query({ q: 'ca-phe-rang', email: 'rieng.tu@example.test' });
+    } finally {
+      L[sym as unknown as symbol] = origStream;
+      logger.level = origLevel;
+    }
+    const all = lines.join('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    for (const s of ['0987654321', 'BB-261110-ZZZZ', 'rieng.tu', 'example.test']) {
+      expect(all).not.toContain(s);
+    }
+    expect(all).toContain('phone=[REDACTED]');
+    expect(all).toContain('code=[REDACTED]');
+    expect(all).toContain('q=ca-phe-rang'); // tham số thường vẫn còn để debug
   });
 });
 

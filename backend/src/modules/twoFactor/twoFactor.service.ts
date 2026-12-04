@@ -125,8 +125,9 @@ async function replaceBackupCodes(
   codes: string[],
 ): Promise<void> {
   await tx.twoFactorBackupCode.deleteMany({ where: { userId } });
+  const key = totpKey();
   await tx.twoFactorBackupCode.createMany({
-    data: codes.map((c) => ({ userId, codeHash: hashBackupCode(normalizeBackupCode(c)!) })),
+    data: codes.map((c) => ({ userId, codeHash: hashBackupCode(normalizeBackupCode(c)!, key) })),
   });
 }
 

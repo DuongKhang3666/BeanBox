@@ -190,16 +190,18 @@ model Address {
 }
 
 model RefreshToken {
-  id           String    @id @default(cuid())
-  userId       String
-  familyId     String // mọi token cùng chuỗi rotation chung familyId
-  tokenHash    String    @unique // SHA-256 hex
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  replacedById String? // token mới sinh ra khi rotation
-  userAgent    String?
-  ip           String?
-  createdAt    DateTime  @default(now())
+  id              String    @id @default(cuid())
+  userId          String
+  familyId        String // mọi token cùng chuỗi rotation chung familyId
+  /// D-091 (PH-02): thời điểm tạo chuỗi (đăng nhập); chép nguyên khi xoay vòng, dùng cho trần tuyệt đối của phiên.
+  familyCreatedAt DateTime  @default(now())
+  tokenHash       String    @unique // SHA-256 hex
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  replacedById    String? // token mới sinh ra khi rotation
+  userAgent       String?
+  ip              String?
+  createdAt       DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

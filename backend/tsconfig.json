@@ -26,6 +26,7 @@
     "prisma/seedGuard.ts",
     "prisma/seed-data",
     "vitest.config.ts",
+    "vitest.fuzz.config.ts",
     "eslint.config.js"
   ]
 }

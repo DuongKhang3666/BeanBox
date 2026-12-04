@@ -167,4 +167,50 @@ describe('redactUrlForLog', () => {
     expect(redactUrlForLog('/api/v1/products?q=a')).toBe('/api/v1/products?q=a');
     expect(redactUrlForLog(undefined)).toBeUndefined();
   });
+
+  it('PH-05: che giá trị phone/code của /orders/track nhưng giữ tên tham số', () => {
+    expect(redactUrlForLog('/api/v1/orders/track?code=BB-261110-K7QP&phone=0901234567')).toBe(
+      '/api/v1/orders/track?code=[REDACTED]&phone=[REDACTED]',
+    );
+  });
+
+  it('PH-05: che email, token, chữ ký, sessionId ở MỌI path; tham số khác giữ nguyên', () => {
+    expect(redactUrlForLog('/api/v1/x?email=a%40b.c&page=2')).toBe(
+      '/api/v1/x?email=[REDACTED]&page=2',
+    );
+    expect(redactUrlForLog('/api/v1/auth/verify?token=abc123&next=/')).toBe(
+      '/api/v1/auth/verify?token=[REDACTED]&next=/',
+    );
+    expect(redactUrlForLog('/api/v1/y?refreshToken=r&access_token=a&challengeToken=c')).toBe(
+      '/api/v1/y?refreshToken=[REDACTED]&access_token=[REDACTED]&challengeToken=[REDACTED]',
+    );
+    expect(redactUrlForLog('/api/v1/z?signature=s1&sig=s2&vnp_SecureHash=h&Signature=s3')).toBe(
+      '/api/v1/z?signature=[REDACTED]&sig=[REDACTED]&vnp_SecureHash=[REDACTED]&Signature=[REDACTED]',
+    );
+    expect(redactUrlForLog('/api/v1/z?sessionId=cs_test_1&session_id=cs_test_2')).toBe(
+      '/api/v1/z?sessionId=[REDACTED]&session_id=[REDACTED]',
+    );
+    expect(redactUrlForLog('/api/v1/z?password=hunter2&secret=s&apiSecret=t')).toBe(
+      '/api/v1/z?password=[REDACTED]&secret=[REDACTED]&apiSecret=[REDACTED]',
+    );
+  });
+
+  it('PH-05: tên tham số viết hoa/mã hóa phần trăm/lặp đều bị che; tham số không giá trị giữ nguyên', () => {
+    expect(redactUrlForLog('/a?PHONE=1&Phone=2&%70hone=3')).toBe(
+      '/a?PHONE=[REDACTED]&Phone=[REDACTED]&%70hone=[REDACTED]',
+    );
+    expect(redactUrlForLog('/a?phone=1&phone=2')).toBe('/a?phone=[REDACTED]&phone=[REDACTED]');
+    expect(redactUrlForLog('/a?flag&q=1')).toBe('/a?flag&q=1');
+    expect(redactUrlForLog('/a?')).toBe('/a?');
+    expect(redactUrlForLog('/a?%E0%A4%A=1&email=x')).toBe('/a?%E0%A4%A=1&email=[REDACTED]');
+  });
+
+  it('PH-05: không che tham số thường (q, page, sort, slug, categoryId)', () => {
+    const url = '/api/v1/products?q=ca+phe&page=2&sort=price&category=hat&minPrice=1000';
+    expect(redactUrlForLog(url)).toBe(url);
+  });
+
+  it('PH-05: giá trị chứa & được mã hóa không làm lộ phần sau; fragment được giữ', () => {
+    expect(redactUrlForLog('/a?phone=090%261&q=1#top')).toBe('/a?phone=[REDACTED]&q=1#top');
+  });
 });

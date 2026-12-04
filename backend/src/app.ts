@@ -38,16 +38,55 @@ import type { StripeHttp } from './modules/payments/stripe.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
 import { wishlistRouter } from './modules/wishlist/wishlist.routes.js';
 
+import { rejectNul } from './middlewares/rejectNul.js';
 import { OrderLookupLock } from './lib/orderLookupLock.js';
 
 const API_PREFIX = '/api/v1';
 
-/** Không log query của /payments/* (chứa chữ ký vnp_SecureHash và dữ liệu giao dịch, §13.3). */
+const REDACTED = '[REDACTED]';
+
+/**
+ * Tên tham số query có giá trị nhạy cảm (PII, token, chữ ký). So khớp không phân biệt hoa thường và
+ * bỏ `_`/`-` (nên `vnp_SecureHash`, `session_id`, `sessionId` đều khớp).
+ */
+const SENSITIVE_PARAM =
+  /^(phone|email|code|sig|sign|sessionid|otp|pass|pwd)$|token|signature|securehash|secret|password/;
+
+function isSensitiveParam(rawName: string): boolean {
+  let name = rawName;
+  try {
+    name = decodeURIComponent(rawName.replace(/\+/g, ' '));
+  } catch {
+    // tên tham số sai mã hóa: dùng nguyên bản
+  }
+  return SENSITIVE_PARAM.test(name.toLowerCase().replace(/[_\-\s]/g, ''));
+}
+
+/**
+ * Che giá trị query trước khi log (D-091, PH-05; §13.3): `/payments/*` che cả query (chứa chữ ký và dữ liệu
+ * giao dịch); mọi path khác che giá trị của tham số nhạy cảm (`phone`, `email`, `code`, `token`, chữ ký,
+ * `sessionId`...) nhưng GIỮ tên tham số để còn debug.
+ */
 export function redactUrlForLog(url: string | undefined): string | undefined {
   if (!url) return url;
   const q = url.indexOf('?');
   if (q < 0) return url;
-  return /\/payments\//.test(url.slice(0, q)) ? `${url.slice(0, q)}?[REDACTED]` : url;
+  const path = url.slice(0, q);
+  if (/\/payments\//.test(path)) return `${path}?${REDACTED}`;
+  const query = url.slice(q + 1);
+  const hash = query.indexOf('#');
+  const body = hash < 0 ? query : query.slice(0, hash);
+  const tail = hash < 0 ? '' : query.slice(hash);
+  const redacted = body
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      const name = eq < 0 ? pair : pair.slice(0, eq);
+      if (!isSensitiveParam(name)) return pair;
+      return `${name}=${REDACTED}`;
+    })
+    .join('&');
+  return `${path}?${redacted}${tail}`;
 }
 
 /**
@@ -282,6 +321,8 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(API_PREFIX, createCspRouter({ limiter: limiters.cspReport }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+  // D-095: NUL trong đường dẫn/query/body làm Postgres lỗi (500); từ chối sớm bằng 400.
+  app.use(rejectNul);
 
   app.use(API_PREFIX, healthRouter);
   app.use(API_PREFIX, createAuthRouter({ sensitiveLimiter: limiters.sensitive }));

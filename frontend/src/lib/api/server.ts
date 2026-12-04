@@ -35,6 +35,7 @@ export async function serverGet<T, M = unknown>(
     res = await fetch(url, {
       headers,
       signal: opts.signal,
+      redirect: "error", // D-091 (PH-04): không theo redirect (header X-Internal-Secret không đi nơi khác)
       next: { revalidate: opts.revalidate, tags: opts.tags },
     });
   } catch {

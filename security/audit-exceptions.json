@@ -1,0 +1,4 @@
+{
+  "$comment": "Ngoại lệ có hạn cho cổng npm audit (D-094). Mỗi mục: id (GHSA/CVE), package, scope (backend|frontend|all), reason, added (YYYY-MM-DD), expires (YYYY-MM-DD, tối đa 90 ngày sau added). Hết hạn thì CI đỏ. Hiện không có ngoại lệ nào.",
+  "exceptions": []
+}

@@ -13,11 +13,26 @@ x-logging: &default-logging
     max-size: 10m
     max-file: '5'
 
+# D-092: siết container. Mọi service: bỏ toàn bộ capability, cấm leo quyền (setuid/file caps), rootfs chỉ đọc.
+# Chỗ cần ghi khai báo riêng từng service (volume dữ liệu, tmpfs). Không có `cap_add` nào (lý do ở từng service).
+# Gỡ lỗi "Read-only file system" / "Permission denied": docs/deployment.md mục "Siết container".
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  read_only: true
+
 services:
   db:
+    <<: *hardened
     image: postgres:17
     restart: unless-stopped
     init: true
+    # Chạy thẳng bằng user postgres (uid 999), không qua root + gosu, nên KHÔNG cần CHOWN/SETUID/SETGID/DAC_OVERRIDE/
+    # FOWNER. Volume pgdata (kể cả volume cũ tạo bởi entrypoint root) đã thuộc postgres. Ghi chỉ ở pgdata + tmpfs.
+    user: postgres
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/run/postgresql:size=4m,mode=1777
     # /dev/shm mặc định 64MB: truy vấn phân tích chạy song song (parallel hash join) hết bộ nhớ chia sẻ
     # với dữ liệu lớn và lỗi "could not resize shared memory segment" (D-054).
     shm_size: 256mb
@@ -37,11 +52,15 @@ services:
     logging: *default-logging
 
   backend:
+    <<: *hardened
     build:
       context: ./backend
       target: runtime
     restart: unless-stopped
     init: true
+    # Ghi chỉ ở: /app/uploads (volume) và /tmp (tmpfs, libvips/sharp khi xử lý ảnh lớn; tính vào mem_limit).
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     # D-079: SHUTDOWN_TIMEOUT_MS (mặc định 25s) < stop_grace_period; mặc định Docker chỉ 10s sẽ SIGKILL giữa chừng.
     stop_grace_period: 30s
     depends_on:
@@ -77,6 +96,8 @@ services:
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       CONTACT_RETENTION_DAYS: ${CONTACT_RETENTION_DAYS:-365}
+      AUTH_AUDIT_RETENTION_DAYS: ${AUTH_AUDIT_RETENTION_DAYS:-90}
+      SESSION_ABSOLUTE_TTL: ${SESSION_ABSOLUTE_TTL:-30d}
       JOBS_ENABLED: ${JOBS_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       GENERAL_RATE_LIMIT_PER_MIN: ${GENERAL_RATE_LIMIT_PER_MIN:-100}
@@ -101,6 +122,7 @@ services:
     logging: *default-logging
 
   frontend:
+    <<: *hardened
     build:
       context: ./frontend
       args:
@@ -111,6 +133,13 @@ services:
         NEXT_PUBLIC_AVATAR_URL_HOSTS: ${AVATAR_URL_HOSTS:-}
     restart: unless-stopped
     init: true
+    # Next standalone ghi: cache ảnh tối ưu + fetch cache vào /app/.next/cache, ISR/prerender vào /app/.next/server/route-cache
+    # (đo bằng `docker diff` trên container không read_only). Chỉ là cache, mất khi tạo lại container.
+    # tmpfs tính vào mem_limit nên đặt trần nhỏ.
+    tmpfs:
+      - /app/.next/cache:size=64m,mode=1777
+      - /app/.next/server/route-cache:size=16m,mode=1777
+      - /tmp:size=16m,mode=1777
     depends_on:
       backend:
         condition: service_healthy
@@ -122,10 +151,19 @@ services:
     logging: *default-logging
 
   caddy:
+    <<: *hardened
     build:
       context: ./deploy/caddy
     restart: unless-stopped
     init: true
+    # Chạy user caddy (không root), KHÔNG cap_add. Bind cổng 80/443 bằng sysctl theo container thay vì file capability
+    # cộng `cap_add: NET_BIND_SERVICE` (cách đó cũng chạy được, đã thử; chọn sysctl để không phải cấp capability nào).
+    # Hạ ngưỡng cổng đặc quyền chỉ trong network namespace của container này.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    # /data (chứng chỉ ACME) và /config là volume bên dưới; /tmp để Caddy ghi tạm.
+    tmpfs:
+      - /tmp:size=16m,mode=1777
     depends_on:
       frontend:
         condition: service_healthy
@@ -165,6 +203,7 @@ services:
   # `.env.backup` (gitignored, mẫu `.env.backup.example`), KHÔNG nạp .env.production vào container này.
   # Đổi đường dẫn file bằng biến BACKUP_ENV_FILE; file không có thì off-site tắt (cần compose >= 2.24).
   backup:
+    <<: *hardened
     profiles: ['backup']
     build:
       context: ./deploy/backup
@@ -185,6 +224,11 @@ services:
       - path: ${BACKUP_ENV_FILE:-.env.backup}
         required: false
     entrypoint: ['sh', '/deploy/backup/loop.sh']
+    # Chạy root trong container nhưng không còn capability nào (kể cả DAC_OVERRIDE): ./backups phải ghi được bởi root
+    # (thư mục do Docker tự tạo thì đạt). Thư mục tự tạo thuộc user khác với quyền 755 sẽ báo Permission denied:
+    # chown hoặc đặt quyền ghi cho thư mục đó thay vì cấp DAC_OVERRIDE. /tmp cho pg_dump/age/rclone.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     volumes:
       - ./deploy/backup:/deploy/backup:ro
       - ./backups:/backups
@@ -195,12 +239,15 @@ services:
 
   # Seed dữ liệu demo (D-031): docker compose ... --profile tools run --rm seed
   seed:
+    <<: *hardened
     profiles: ['tools']
     build:
       context: ./backend
       target: tools
     restart: 'no'
     init: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777 # tsx ghi cache biên dịch vào os.tmpdir()
     depends_on:
       db:
         condition: service_healthy

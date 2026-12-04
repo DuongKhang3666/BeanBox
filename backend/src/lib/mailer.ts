@@ -114,6 +114,34 @@ export function isTransientMailError(err: unknown): boolean {
   return typeof e.code === 'string' && TRANSIENT_CODES.has(e.code);
 }
 
+const EMAIL_IN_TEXT = /[^\s<>"',;:()[\]]+@[^\s<>"',;:()[\]]+/g;
+
+/** Che mọi địa chỉ email trong một đoạn văn bản (phản hồi SMTP thường nhắc địa chỉ người nhận). */
+export const maskEmails = (text: string): string => text.replace(EMAIL_IN_TEXT, '[email]');
+
+/**
+ * Tóm tắt lỗi gửi mail để log (D-091, PH-05): chỉ loại lỗi, mã, lệnh SMTP và thông báo đã che email.
+ * KHÔNG đưa nguyên đối tượng lỗi của nodemailer vào log: nó mang `rejected`, `envelope`, `response`
+ * và thông báo có thể chứa địa chỉ người nhận.
+ */
+export function summarizeMailError(err: unknown): Record<string, unknown> {
+  if (typeof err !== 'object' || err === null) return { message: maskEmails(String(err)) };
+  const e = err as {
+    name?: unknown;
+    message?: unknown;
+    code?: unknown;
+    responseCode?: unknown;
+    command?: unknown;
+  };
+  return {
+    ...(typeof e.name === 'string' ? { name: e.name } : {}),
+    ...(typeof e.code === 'string' ? { code: e.code } : {}),
+    ...(typeof e.responseCode === 'number' ? { responseCode: e.responseCode } : {}),
+    ...(typeof e.command === 'string' ? { command: e.command } : {}),
+    message: maskEmails(typeof e.message === 'string' ? e.message : ''),
+  };
+}
+
 export interface DeliverOptions {
   maxAttempts?: number;
   delaysMs?: readonly number[];
@@ -145,7 +173,7 @@ export async function deliverWithRetry(
       const willRetry = transient && attempt < maxAttempts;
       logger.error(
         {
-          err,
+          err: summarizeMailError(err),
           mail: ctx.kind,
           ...(ctx.orderCode ? { orderCode: ctx.orderCode } : {}),
           attempt,

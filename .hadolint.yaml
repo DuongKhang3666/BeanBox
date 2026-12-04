@@ -1,0 +1,10 @@
+# hadolint (D-092). Chạy: sh .docker-lint/lint.sh. Chặn CI ở mức error; warning/info chỉ báo cáo.
+# Mỗi ngoại lệ một lý do. Ngoại lệ chỉ áp một Dockerfile thì dùng `# hadolint ignore=` ngay trong Dockerfile đó.
+failure-threshold: error
+ignored:
+  # DL3008 (ghim phiên bản gói apt): bản ghim bị Debian gỡ khỏi kho khi có bản vá bảo mật nên build lặp lại
+  # sẽ hỏng đúng lúc cần vá. Rủi ro gói cũ được bù bằng Trivy quét image (D-067) và việc ghim digest ảnh nền.
+  - DL3008
+  # DL3066 (USER bằng tên, không phải uid số): image chỉ chạy bằng Docker/Compose, không có chính sách
+  # runAsNonRoot của Kubernetes cần uid số; tên user (node, nextjs, caddy) do chính image tạo ra.
+  - DL3066

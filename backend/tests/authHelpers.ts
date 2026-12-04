@@ -4,7 +4,7 @@ import { clearTestOutbox, testOutbox } from '../src/lib/mailer.js';
 import { sha256Hex } from '../src/lib/tokens.js';
 
 export const PREFIX = 'tm2a-';
-export const PW = 'Matkhau123';
+export const PW = 'Cafe-Dalat-Rang-26';
 export const ORIGIN = 'http://localhost:3000';
 export const API = '/api/v1';
 

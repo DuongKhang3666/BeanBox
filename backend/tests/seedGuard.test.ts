@@ -42,16 +42,19 @@ describe('checkSeedAllowed (D-031)', () => {
     expect(errs[0]).toContain('SEED_STAFF_PASSWORD');
   });
 
-  it('quá ngắn (< 12), thiếu chữ hoặc thiếu số -> lỗi', () => {
-    for (const bad of [fakePw(11), '1'.repeat(12), 'q'.repeat(13)]) {
+  it('quá ngắn (< 12) hoặc nằm trong danh sách mật khẩu phổ biến -> lỗi (không còn luật chữ + số, D-090)', () => {
+    for (const bad of [fakePw(11), 'passw' + 'ord1234', 'qwerty' + '123456']) {
       const errs = checkSeedAllowed({ ...GOOD, SEED_ADMIN_PASSWORD: bad });
       expect(errs).toHaveLength(1);
       expect(errs[0]).toContain('SEED_ADMIN_PASSWORD');
     }
   });
 
-  it('đúng 12 ký tự có chữ và số -> ok', () => {
+  it('đúng 12 ký tự, không phổ biến -> ok (kể cả chỉ có chữ)', () => {
     expect(checkSeedAllowed({ ...GOOD, SEED_ADMIN_PASSWORD: fakePw(12) })).toEqual([]);
+    expect(
+      checkSeedAllowed({ ...GOOD, SEED_ADMIN_PASSWORD: 'x'.repeat(5) + 'kqvz'.repeat(2) }),
+    ).toEqual([]);
   });
 
   it('giá trị mẫu bị từ chối ở cả 3 biến', () => {

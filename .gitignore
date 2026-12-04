@@ -39,3 +39,4 @@ backend/src/generated/
 # Báo cáo quét bảo mật cục bộ (Semgrep SARIF, ZAP); chỉ là artifact CI, không commit
 semgrep-out/
 zap-out/
+.docker-lint/.stage/

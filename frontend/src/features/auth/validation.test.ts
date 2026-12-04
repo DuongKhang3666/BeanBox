@@ -39,18 +39,19 @@ describe("normalizePhone (D-007)", () => {
 });
 
 describe("validatePassword", () => {
-  it("biên độ dài 8 và 72", () => {
+  it("biên độ dài 8 và 128", () => {
     expect(validatePassword("abcdef1")).toMatch(/tối thiểu 8/); // 7
     expect(validatePassword("abcdefg1")).toBeNull(); // 8
-    expect(validatePassword("a".repeat(71) + "1")).toBeNull(); // 72
-    expect(validatePassword("a".repeat(72) + "1")).toMatch(/tối đa 72/); // 73
+    expect(validatePassword("a".repeat(127) + "1")).toBeNull(); // 128
+    expect(validatePassword("a".repeat(128) + "1")).toMatch(/tối đa 128/); // 129
   });
-  it("cần chữ và số", () => {
-    expect(validatePassword("12345678")).toMatch(/chữ cái/);
-    expect(validatePassword("abcdefgh")).toMatch(/chữ số/);
+  it("không còn quy tắc thành phần (D-090): chỉ chữ, chỉ số, cụm từ đều hợp lệ ở client", () => {
+    expect(validatePassword("12345678")).toBeNull();
+    expect(validatePassword("abcdefgh")).toBeNull();
+    expect(validatePassword("hạt cà phê rang mộc")).toBeNull();
   });
-  it("chữ có dấu tính là chữ cái", () => {
-    expect(validatePassword("Mậtkhẩu1")).toBeNull();
+  it("không chặn mật khẩu phổ biến ở client (danh sách nằm ở server, không đưa vào bundle)", () => {
+    expect(validatePassword("password1")).toBeNull();
   });
   it("rỗng", () => {
     expect(validatePassword("")).not.toBeNull();

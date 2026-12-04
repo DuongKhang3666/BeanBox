@@ -113,7 +113,7 @@ Quy ước: **ID** – `FR-<module>-<số>`; **Ưu tiên** – MoSCoW: **M** (Mu
 | FR-AUTH-08 | Khóa tạm tài khoản sau 5 lần đăng nhập sai liên tiếp trong 15 phút | S |
 
 **Tiêu chí chấp nhận (ví dụ FR-AUTH-01)**
-- Email chưa tồn tại, đúng định dạng; mật khẩu ≥ 8 ký tự, có chữ và số.
+- Email chưa tồn tại, đúng định dạng; mật khẩu 8 đến 128 ký tự, không bắt buộc chữ/số, không nằm trong danh sách mật khẩu phổ biến và không trùng email (D-090).
 - Email trùng → báo lỗi "Email đã được sử dụng" (HTTP 409).
 - Mật khẩu được hash (argon2/bcrypt), không bao giờ trả về trong response.
 
@@ -299,7 +299,7 @@ FAILED_DELIVERY ──(chỉ staff)───────────────
 
 ### 6.2 Bảo mật
 - Hash mật khẩu bằng argon2id (hoặc bcrypt cost ≥ 12).
-- JWT access token 15 phút; refresh token 7 ngày trong **httpOnly, Secure, SameSite** cookie, xoay vòng (rotation) và thu hồi khi đăng xuất.
+- JWT access token 15 phút; refresh token 7 ngày trong **httpOnly, Secure, SameSite** cookie, xoay vòng (rotation) và thu hồi khi đăng xuất; một phiên sống tối đa 30 ngày kể từ lúc đăng nhập dù xoay vòng liên tục (D-091).
 - Validate toàn bộ input phía server (zod); Prisma tránh SQL injection; escape output tránh XSS.
 - Chống CSRF cho request dùng cookie; CORS chỉ cho phép origin frontend.
 - Rate limit: đăng nhập/quên mật khẩu (5 req/phút/IP), API chung (100 req/phút/IP).

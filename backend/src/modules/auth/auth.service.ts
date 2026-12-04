@@ -4,11 +4,16 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { sendMailInBackground } from '../../lib/mailer.js';
-import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/password.js';
+import {
+  hashPassword,
+  passwordEmailError,
+  verifyDummyPassword,
+  verifyPassword,
+} from '../../lib/password.js';
 import { prisma } from '../../lib/prisma.js';
 import { generateOpaqueToken, sha256Hex, signAccessToken } from '../../lib/tokens.js';
 import { toUserDto, type UserDto } from '../../lib/userDto.js';
-import { writeAudit } from '../../lib/audit.js';
+import { writeAudit, type AuditDiff } from '../../lib/audit.js';
 import {
   MAX_CHALLENGE_ATTEMPTS,
   consumeCode,
@@ -60,19 +65,30 @@ const VERIFY_INVALID_MSG = 'Liên kết xác thực email không hợp lệ ho�
 
 // ───────────── Phiên ─────────────
 
+/** Hạn tuyệt đối của chuỗi (D-091, PH-02): `familyCreatedAt` + SESSION_ABSOLUTE_TTL. */
+const familyDeadline = (familyCreatedAt: Date): number =>
+  familyCreatedAt.getTime() + env.sessionAbsoluteTtlMs;
+
 async function createRefreshToken(
   db: Db,
   userId: string,
   familyId: string,
   ctx: ClientContext,
+  familyCreatedAt: Date = new Date(),
 ): Promise<{ id: string; raw: string }> {
   const raw = generateOpaqueToken();
+  // Token không bao giờ sống quá hạn tuyệt đối của chuỗi, nên access token (gắn `sid`) cũng dừng đúng lúc đó.
+  const expiresAt = Math.min(
+    Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * MINUTE_MS,
+    familyDeadline(familyCreatedAt),
+  );
   const row = await db.refreshToken.create({
     data: {
       userId,
       familyId,
+      familyCreatedAt,
       tokenHash: sha256Hex(raw),
-      expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * MINUTE_MS),
+      expiresAt: new Date(expiresAt),
       userAgent: ctx.userAgent ? ctx.userAgent.slice(0, 255) : null,
       ip: ctx.ip ?? null,
     },
@@ -105,6 +121,32 @@ const revokeFamily = (familyId: string) =>
     where: { familyId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+
+/**
+ * Sự kiện xác thực vào AuditLog (D-089). `actorId` = tài khoản mà sự kiện nói tới (kể cả khi người thực
+ * hiện chưa được xác thực), nên trang admin hiển thị đúng tài khoản mà không cần lưu email nhập vào.
+ * `diff` chỉ chứa thông tin không nhạy cảm: không mật khẩu, token, mã 2FA, email.
+ */
+export function auditAuth(
+  db: Prisma.TransactionClient,
+  action: string,
+  userId: string,
+  ip: string | null | undefined,
+  diff?: AuditDiff,
+): Promise<void> {
+  return writeAudit(db, {
+    actorId: userId,
+    action,
+    entity: 'User',
+    entityId: userId,
+    ...(diff ? { diff } : {}),
+    ip: ip ?? null,
+  });
+}
+
+/** Mật khẩu mới vi phạm chính sách (trùng email): cùng dạng lỗi VALIDATION_ERROR theo field như zod. */
+const passwordFieldError = (field: string, message: string) =>
+  new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [{ field, message }]);
 
 // ───────────── Register ─────────────
 
@@ -147,28 +189,90 @@ export async function register(input: RegisterInput, ctx: ClientContext): Promis
 
 // ───────────── Login ─────────────
 
-/** Ghi nhận lần sai nguyên tử bằng một câu SQL (an toàn khi nhiều request đồng thời). */
-export async function recordFailedLogin(userId: string): Promise<void> {
+export interface FailedLoginOptions {
+  ip?: string | null;
+  /**
+   * Loại sự kiện ghi audit cho lần sai: `login` (mật khẩu sai) hoặc `2fa` (mã bước 2 sai); bỏ trống thì
+   * không ghi lần sai (DELETE /me, thao tác 2FA trong tài khoản) nhưng khóa tài khoản LUÔN được ghi.
+   */
+  audit?: 'login' | '2fa';
+}
+
+/**
+ * Ghi nhận lần sai nguyên tử bằng một câu SQL (an toàn khi nhiều request đồng thời), kèm audit
+ * `auth.login.failed`/`auth.2fa.failed` và `auth.account.locked` (D-089) trong cùng transaction.
+ */
+export async function recordFailedLogin(
+  userId: string,
+  opts: FailedLoginOptions = {},
+): Promise<{ locked: boolean }> {
   const now = new Date();
   const windowStart = new Date(now.getTime() - FAIL_WINDOW_MS);
   const lockUntil = new Date(now.getTime() + LOCK_MS);
-  await prisma.$executeRaw`
-    UPDATE "User" SET
-      "failedLoginCount" = CASE
-        WHEN (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
-                   THEN 1 ELSE "failedLoginCount" + 1 END) >= ${MAX_FAILED_LOGINS}
-        THEN 0
-        ELSE (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
-                   THEN 1 ELSE "failedLoginCount" + 1 END)
-      END,
-      "lockedUntil" = CASE
-        WHEN (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
-                   THEN 1 ELSE "failedLoginCount" + 1 END) >= ${MAX_FAILED_LOGINS}
-        THEN ${lockUntil}
-        ELSE "lockedUntil"
-      END,
-      "lastFailedLoginAt" = ${now}
-    WHERE "id" = ${userId}`;
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ failedLoginCount: number; lockedUntil: Date | null }>>`
+      UPDATE "User" SET
+        "failedLoginCount" = CASE
+          WHEN (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
+                     THEN 1 ELSE "failedLoginCount" + 1 END) >= ${MAX_FAILED_LOGINS}
+          THEN 0
+          ELSE (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
+                     THEN 1 ELSE "failedLoginCount" + 1 END)
+        END,
+        "lockedUntil" = CASE
+          WHEN (CASE WHEN "lastFailedLoginAt" IS NULL OR "lastFailedLoginAt" < ${windowStart}
+                     THEN 1 ELSE "failedLoginCount" + 1 END) >= ${MAX_FAILED_LOGINS}
+          THEN ${lockUntil}
+          ELSE "lockedUntil"
+        END,
+        "lastFailedLoginAt" = ${now}
+      WHERE "id" = ${userId}
+      RETURNING "failedLoginCount", "lockedUntil"`;
+    const row = rows[0];
+    if (!row) return { locked: false };
+    // Chỉ lần sai vừa kích hoạt khóa mới đặt lockedUntil đúng bằng `lockUntil` (tính ở ứng dụng).
+    const locked = row.lockedUntil?.getTime() === lockUntil.getTime();
+    const count = locked ? MAX_FAILED_LOGINS : row.failedLoginCount;
+    if (opts.audit) {
+      await auditAuth(
+        tx,
+        opts.audit === 'login' ? 'auth.login.failed' : 'auth.2fa.failed',
+        userId,
+        opts.ip,
+        { failedLoginCount: [count - 1, count] },
+      );
+    }
+    if (locked) {
+      await auditAuth(tx, 'auth.account.locked', userId, opts.ip, {
+        lockedUntil: [null, lockUntil.toISOString()],
+      });
+    }
+    return { locked };
+  });
+}
+
+/** Hoàn tất đăng nhập: xóa bộ đếm sai, ghi `auth.login.succeeded` cho STAFF/ADMIN (khách không ghi), cấp phiên. */
+async function completeLogin(
+  user: User,
+  ctx: ClientContext,
+  method: 'password' | 'totp' | 'backup',
+): Promise<SessionResult> {
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: 0,
+        lastFailedLoginAt: null,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+      },
+    });
+    if (u.role !== 'CUSTOMER') {
+      await auditAuth(tx, 'auth.login.succeeded', u.id, ctx.ip, { method: [null, method] });
+    }
+    return u;
+  });
+  return issueSession(updated, ctx);
 }
 
 /** Đăng nhập bước 1: phiên, hoặc (user bật 2FA, mật khẩu đúng) thử thách bước 2 — KHÔNG cấp token/cookie. */
@@ -196,7 +300,7 @@ export async function login(
   }
 
   if (!(await verifyPassword(user.passwordHash, input.password))) {
-    await recordFailedLogin(user.id);
+    await recordFailedLogin(user.id, { ip: ctx.ip, audit: 'login' });
     throw invalidCredentials();
   }
   if (user.status === 'DISABLED') {
@@ -209,16 +313,7 @@ export async function login(
     return createChallenge(user.id);
   }
 
-  const updated = await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      failedLoginCount: 0,
-      lastFailedLoginAt: null,
-      lockedUntil: null,
-      lastLoginAt: new Date(),
-    },
-  });
-  return issueSession(updated, ctx);
+  return completeLogin(user, ctx, 'password');
 }
 
 const invalidTwoFactor = () =>
@@ -279,6 +374,7 @@ export async function loginWithTwoFactor(
   });
   if (reserved.count === 0) throw invalidChallenge();
 
+  let usedMethod: 'totp' | 'backup' = 'totp';
   try {
     await prisma.$transaction(async (tx) => {
       const claimed = await tx.twoFactorChallenge.updateMany({
@@ -293,6 +389,7 @@ export async function loginWithTwoFactor(
         now,
       );
       if (!method) throw new BadTwoFactorCode(); // rollback: thử thách vẫn dùng được (còn lượt)
+      usedMethod = method;
       if (method === 'backup') {
         const remaining = await tx.twoFactorBackupCode.count({
           where: { userId: user.id, usedAt: null },
@@ -309,25 +406,39 @@ export async function loginWithTwoFactor(
     });
   } catch (err) {
     if (err instanceof BadTwoFactorCode) {
-      await recordFailedLogin(user.id);
+      await recordFailedLogin(user.id, { ip: ctx.ip, audit: '2fa' });
       throw invalidTwoFactor();
     }
     throw err;
   }
 
-  const updated = await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      failedLoginCount: 0,
-      lastFailedLoginAt: null,
-      lockedUntil: null,
-      lastLoginAt: new Date(),
-    },
-  });
-  return issueSession(updated, ctx);
+  return completeLogin(user, ctx, usedMethod);
 }
 
 // ───────────── Refresh / Logout ─────────────
+
+/** Thu hồi cả chuỗi và ghi `auth.refresh.reuse_detected` (D-089) trong cùng transaction. */
+async function revokeFamilyOnReuse(
+  row: { userId: string; familyId: string },
+  ctx: ClientContext,
+  reason: 'reuse' | 'concurrent',
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const revoked = await tx.refreshToken.updateMany({
+      where: { familyId: row.familyId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await auditAuth(tx, 'auth.refresh.reuse_detected', row.userId, ctx.ip, {
+      familyId: [null, row.familyId],
+      reason: [null, reason],
+      revokedTokens: [null, revoked.count],
+    });
+  });
+  logger.warn(
+    { userId: row.userId, familyId: row.familyId, reason },
+    'Phát hiện dùng lại refresh token',
+  );
+}
 
 export async function refresh(
   rawToken: string | undefined,
@@ -343,8 +454,12 @@ export async function refresh(
 
   if (row.revokedAt) {
     // Token đã xoay/thu hồi bị dùng lại: coi như bị đánh cắp, hủy cả family.
+    await revokeFamilyOnReuse(row, ctx, 'reuse');
+    throw invalidRefresh();
+  }
+  // D-091 (PH-02): chuỗi quá hạn tuyệt đối thì thu hồi cả chuỗi, bắt đăng nhập lại.
+  if (familyDeadline(row.familyCreatedAt) <= Date.now()) {
     await revokeFamily(row.familyId);
-    logger.warn({ userId: row.userId, familyId: row.familyId }, 'Phát hiện dùng lại refresh token');
     throw invalidRefresh();
   }
   if (row.expiresAt.getTime() <= Date.now()) throw invalidRefresh();
@@ -359,17 +474,13 @@ export async function refresh(
       data: { revokedAt: new Date() },
     });
     if (claimed.count === 0) return null; // request đồng thời đã xoay trước
-    const next = await createRefreshToken(tx, row.userId, row.familyId, ctx);
+    const next = await createRefreshToken(tx, row.userId, row.familyId, ctx, row.familyCreatedAt);
     await tx.refreshToken.update({ where: { id: row.id }, data: { replacedById: next.id } });
     return next.raw;
   });
 
   if (rotated === null) {
-    await revokeFamily(row.familyId);
-    logger.warn(
-      { userId: row.userId, familyId: row.familyId },
-      'Refresh đồng thời với cùng một token',
-    );
+    await revokeFamilyOnReuse(row, ctx, 'concurrent');
     throw invalidRefresh();
   }
   return buildSession(row.user, row.familyId, rotated);
@@ -408,16 +519,19 @@ export async function requestPasswordReset(email: string): Promise<void> {
   sendMailInBackground(buildResetEmail(user, raw), { kind: 'reset-password' });
 }
 
-export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+export async function resetPassword(input: ResetPasswordInput, ctx: ClientContext): Promise<void> {
   const invalid = () => tokenInvalid(RESET_INVALID_MSG);
   const passwordHash = await hashPassword(input.newPassword);
 
   await prisma.$transaction(async (tx) => {
     const token = await tx.passwordResetToken.findUnique({
       where: { tokenHash: sha256Hex(input.token) },
-      include: { user: { select: { id: true, status: true } } },
+      include: { user: { select: { id: true, status: true, email: true } } },
     });
     if (!token || token.user.status === 'DISABLED') throw invalid();
+    // D-090: mật khẩu mới không được trùng email (email chỉ biết sau khi tra token); chưa tiêu thụ token.
+    const sameAsEmail = passwordEmailError(input.newPassword, token.user.email);
+    if (sameAsEmail) throw passwordFieldError('newPassword', sameAsEmail);
 
     const now = new Date();
     const claimed = await tx.passwordResetToken.updateMany({
@@ -435,9 +549,12 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
       where: { userId, usedAt: null },
       data: { usedAt: now },
     });
-    await tx.refreshToken.updateMany({
+    const revoked = await tx.refreshToken.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: now },
+    });
+    await auditAuth(tx, 'auth.password.reset', userId, ctx.ip, {
+      revokedTokens: [null, revoked.count],
     });
   });
 }
@@ -522,18 +639,24 @@ export async function changePassword(
   userId: string,
   sessionId: string,
   input: ChangePasswordInput,
+  ctx: ClientContext,
 ): Promise<void> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập');
   if (!(await verifyPassword(user.passwordHash, input.currentPassword))) {
     throw new AppError(400, 'INVALID_PASSWORD', 'Mật khẩu hiện tại không đúng');
   }
+  const sameAsEmail = passwordEmailError(input.newPassword, user.email);
+  if (sameAsEmail) throw passwordFieldError('newPassword', sameAsEmail);
   const passwordHash = await hashPassword(input.newPassword);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
-    prisma.refreshToken.updateMany({
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+    const revoked = await tx.refreshToken.updateMany({
       where: { userId, revokedAt: null, familyId: { not: sessionId } },
       data: { revokedAt: new Date() },
-    }),
-  ]);
+    });
+    await auditAuth(tx, 'auth.password.changed', userId, ctx.ip, {
+      revokedTokens: [null, revoked.count],
+    });
+  });
 }

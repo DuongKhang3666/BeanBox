@@ -40,8 +40,8 @@ cd frontend && npm run test:coverage
 
 Số đo ngày 2026-11-21 (v8, chỉ `src/**`, loại file test, `.d.ts`, `src/generated` ở backend và `src/types` ở frontend) và ngưỡng đặt trong `vitest.config.*` (số đo làm tròn xuống, trừ khoảng 2 điểm; chạy dưới ngưỡng thì lệnh thoát khác 0):
 
-| Phần     | Statements | Branches | Functions | Lines  | Ngưỡng (statements / branches / functions / lines) |
-| -------- | ---------- | -------- | --------- | ------ | -------------------------------------------------- |
+| Phần     | Statements | Branches | Functions | Lines   | Ngưỡng (statements / branches / functions / lines) |
+| -------- | ---------- | -------- | --------- | ------- | -------------------------------------------------- |
 | Backend  | 96,56 %    | 89,36 %  | 97,65 %   | 97,93 % | 94 / 87 / 95 / 95                                  |
 | Frontend | 83,55 %    | 77,73 %  | 83,67 %   | 86,12 % | 81 / 75 / 81 / 84                                  |
 
@@ -211,10 +211,10 @@ Bảng kiểm ASVS và mô hình đe dọa ở [security.md](security.md) dẫn 
 
 ## Dữ liệu mẫu: seed cơ bản và seed nhiều (D-084)
 
-| Bộ | Lệnh | Dùng cho test nào |
-| -- | ---- | ----------------- |
+| Bộ     | Lệnh                  | Dùng cho test nào                                                                                                                                                                         |
+| ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cơ bản | `npm run prisma:seed` | E2E (Playwright), job `e2e` của CI, `seedProducts.integration.test.ts`, mọi chỗ nói "DB tạm + seed" trong tài liệu này. Số lượng, slug, SKU của bộ này được test phụ thuộc nên KHÔNG đổi. |
-| Nhiều | `npm run seed:rich` | Demo một lệnh, chụp ảnh, xem tay giao diện với dữ liệu đầy đặn. Chỉ có test riêng của nó (bên dưới), không có E2E nào phụ thuộc. |
+| Nhiều  | `npm run seed:rich`   | Demo một lệnh, chụp ảnh, xem tay giao diện với dữ liệu đầy đặn. Chỉ có test riêng của nó (bên dưới), không có E2E nào phụ thuộc.                                                          |
 
 `seed:rich` chạy SAU seed cơ bản, chỉ cộng thêm, idempotent (id/slug/SKU/mã cố định, `createMany` bỏ qua bản ghi đã có), tất định (mulberry32, không `Math.random`), từ chối khi `NODE_ENV=production`, không xóa dữ liệu. Chạy thử trên DB tạm (không dùng DB dev) và đo thời gian:
 
@@ -296,11 +296,11 @@ Khi đặt, backend chạy với `PORT`, `FRONTEND_ORIGINS` và `WEB_APP_URL` kh
 
 **Project (`playwright.config.ts`).**
 
-| Project | Thiết bị | Spec | Điều kiện |
-| --- | --- | --- | --- |
-| `chromium` | Desktop Chrome | mọi spec trừ `purchase-mobile.spec.ts` | luôn có |
-| `mobile-390` | Pixel 7 chỉnh 390x844, `isMobile`, `hasTouch`, cùng kênh với `chromium` | `purchase-mobile.spec.ts` | luôn có |
-| `webkit-smoke` | `devices["iPhone 13"]` (WebKit) | `purchase-mobile.spec.ts` | bỏ khi `E2E_SKIP_WEBKIT=1`, hoặc khi đặt `E2E_BROWSER_CHANNEL` mà không ép `E2E_SKIP_WEBKIT=0` |
+| Project        | Thiết bị                                                                | Spec                                   | Điều kiện                                                                                      |
+| -------------- | ----------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `chromium`     | Desktop Chrome                                                          | mọi spec trừ `purchase-mobile.spec.ts` | luôn có                                                                                        |
+| `mobile-390`   | Pixel 7 chỉnh 390x844, `isMobile`, `hasTouch`, cùng kênh với `chromium` | `purchase-mobile.spec.ts`              | luôn có                                                                                        |
+| `webkit-smoke` | `devices["iPhone 13"]` (WebKit)                                         | `purchase-mobile.spec.ts`              | bỏ khi `E2E_SKIP_WEBKIT=1`, hoặc khi đặt `E2E_BROWSER_CHANNEL` mà không ép `E2E_SKIP_WEBKIT=0` |
 
 `purchase-mobile.spec.ts`: menu "Danh mục" của header mobile -> "Cà phê hạt" -> sản phẩm còn hàng -> thêm giỏ (ngăn kéo mini-cart) -> giỏ -> thanh toán COD -> trang thành công, kiểm `scrollWidth <= clientWidth` ở trang chủ, danh mục, chi tiết sản phẩm, giỏ, thanh toán và trang thành công; không đăng nhập (không tốn lượt limiter auth); hủy đơn qua API ở cuối. Cả bộ hiện là 39 test (38 chromium + 1 mobile-390), thêm 1 test webkit-smoke khi WebKit có mặt. Lệnh chọn project: `npx playwright test --project=mobile-390`. Webserver cục bộ nay nới limiter đặt đơn/mã/quote lên 200/phút (ưu tiên env) vì các project cùng đặt đơn từ một IP.
 
@@ -339,10 +339,10 @@ LOAD_API_URL=http://127.0.0.1:4300 LOAD_DATABASE_URL=$DATABASE_URL npx tsx scrip
 Số đo (2026-11-23; máy: Intel Core i5-13450HX 10 nhân/16 luồng, 15,6 GB RAM, Windows 11, Docker Desktop 29.9.2, Node 24.14.0; Postgres 17.11 trong Docker với `shared_buffers=128MB` mặc định, `max_connections=100`; backend chạy trên máy chủ, pool `pg` mặc định 10 kết nối; Mailpit không chạy nên email xác nhận đơn gửi lỗi nền; client và server cùng một máy nên tranh CPU với nhau). SKU `ACD-250-PHIN`, N = 100 đơn, S = 20 tồn, mỗi mức C chạy 3 lần, bảng là trung vị của 3 lần:
 
 | C (đồng thời) | 201 | 409 OUT_OF_STOCK | 5xx | tồn cuối | ORDER_RESERVE | deadlock | p50 (ms) | p95 (ms) | p99 (ms) | tổng (ms) | thông lượng (đơn/giây) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 25 | 20 | 80 | 0 | 0 | 20 | 0 | 481 | 1388 | 1454 | 2739 | 36,5 |
-| 50 | 20 | 80 | 0 | 0 | 20 | 0 | 975 | 1673 | 1733 | 2535 | 39,4 |
-| 100 | 20 | 80 | 0 | 0 | 20 | 0 | 1748 | 2330 | 2372 | 2406 | 41,6 |
+| ------------- | --- | ---------------- | --- | -------- | ------------- | -------- | -------- | -------- | -------- | --------- | ---------------------- |
+| 25            | 20  | 80               | 0   | 0        | 20            | 0        | 481      | 1388     | 1454     | 2739      | 36,5                   |
+| 50            | 20  | 80               | 0   | 0        | 20            | 0        | 975      | 1673     | 1733     | 2535      | 39,4                   |
+| 100           | 20  | 80               | 0   | 0        | 20            | 0        | 1748     | 2330     | 2372     | 2406      | 41,6                   |
 
 Cả 9 lượt đạt mọi kiểm tra; log Postgres không có `deadlock` hay `ERROR`. Đọc số: độ trễ tăng gần tuyến tính theo C còn thông lượng gần phẳng (khoảng 40 đơn/giây): điểm nghẽn là pool 10 kết nối của backend cộng khóa dòng biến thể (`FOR UPDATE` trong `placeOrder`), không phải lỗi đúng đắn (đây là suy luận từ hình dạng số đo, chưa profile riêng); mỗi yêu cầu có kiểm tra giỏ, báo giá và giao dịch nên con số tuyệt đối chỉ có ý nghĩa so sánh trên cùng máy. Test tương ứng trong bộ test nhanh: `orders.integration.test.ts` ("race tồn kho": tồn 3, 5 giỏ guest song song -> đúng 3 đơn, 2 `OUT_OF_STOCK`, tồn 0, 3 movement) và `loadOrderConcurrency.test.ts` (rào an toàn, phân vị, UUID tất định của script).
 
@@ -384,13 +384,13 @@ npx lighthouse@13.6.0 "http://localhost:3000/danh-muc/ca-phe-hat"   --output=jso
 
 Kết quả SAU khi sửa (đo 2026-11-20; máy local Windows 11, Node 24, Edge headless, production build, backend dev + Postgres Docker local + dữ liệu seed, throttling mặc định của Lighthouse 13.6.0: mobile = Slow 4G + CPU 4x, desktop = preset desktop; mỗi ô là 1 lần đo). Mỗi ô: Performance / Accessibility / Best Practices / SEO.
 
-| Trang                             | Mobile            | Desktop           |
-| --------------------------------- | ----------------- | ----------------- |
-| `/`                               | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| `/danh-muc/ca-phe-hat`            | 92 / 100 / 100 / 100  | 100 / 100 / 100 / 100 |
+| Trang                                   | Mobile                | Desktop               |
+| --------------------------------------- | --------------------- | --------------------- |
+| `/`                                     | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| `/danh-muc/ca-phe-hat`                  | 92 / 100 / 100 / 100  | 100 / 100 / 100 / 100 |
 | `/san-pham/ethiopia-yirgacheffe-washed` | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| `/tim-kiem?q=phin`                | 95 / 100 / 100 / 66   | 100 / 100 / 100 / 66  |
-| `/lien-he`                        | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| `/tim-kiem?q=phin`                      | 95 / 100 / 100 / 66   | 100 / 100 / 100 / 66  |
+| `/lien-he`                              | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
 SEO 66 ở `/tim-kiem` là chủ ý: trang có `noindex` (kiểm "không lập chỉ mục" ở `noindex.test.ts`), Lighthouse báo `is-crawlable`. Điểm Performance DAO ĐỘNG giữa các lần đo (vài điểm, LCP mobile của trang danh sách từ 2.9 đến 3.5 giây giữa các lần) do mô phỏng throttling, tải máy và cache; vì vậy không đặt ngưỡng cứng trong CI, chỉ dùng làm tham chiếu. Điểm trước khi sửa và các mục không sửa: D-044.
 
@@ -472,6 +472,155 @@ docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml -p beanbox-w6
 
 Test hồi quy rút ra từ ZAP: `frontend/src/lib/formMethod.test.ts` đòi mọi `<form onSubmit>` có `method="post"` (D-088, PH-11).
 
+## Kiểm thử lát 3a: xác thực, mật khẩu, phiên, log (D-089, D-090, D-091)
+
+Tệp test mới hoặc mở rộng (backend dùng Postgres thật, `TEST_DATABASE_URL`; thời gian giả lập bằng cách lùi mốc trong DB, không ngủ):
+
+| Tệp                                                                                                                      | Nội dung                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/tests/authAudit.integration.test.ts`                                                                            | Từng sự kiện `auth.*` (đăng nhập sai, khóa, đăng nhập thành công của STAFF/ADMIN và không ghi cho khách, đặt lại và đổi mật khẩu, dùng lại refresh token), email không tồn tại không ghi, bản ghi không chứa mật khẩu/token/email nhập; job dọn `auth.*` với mốc cố định, tắt bằng `0`, khóa advisory |
+| `backend/tests/twoFactor.integration.test.ts`                                                                            | `auth.2fa.failed` và `auth.login.succeeded` method `totp`; mã dự phòng mới (HMAC), mã cũ SHA-256 vẫn dùng được một lần, hash không có trong response                                                                                                                                                  |
+| `backend/tests/passwordPolicy.test.ts`                                                                                   | Danh sách phổ biến, từ khóa ngữ cảnh, trùng email, mật khẩu không có chữ/số, biên 7/8/128/129, NFKC và hash cũ; quét mật khẩu seed/demo/CI/ZAP/E2E trong repo để chắc không bị chặn                                                                                                                   |
+| `backend/tests/sessionAbsoluteTtl.integration.test.ts`                                                                   | Trần tuyệt đối của phiên: xoay giữ `familyCreatedAt`, 29 ngày còn xoay được, 31 ngày bị 401 và thu hồi cả family, đúng mốc, cấu hình ngắn; parse `SESSION_ABSOLUTE_TTL`, `AUTH_AUDIT_RETENTION_DAYS`                                                                                                  |
+| `backend/tests/outboundRedirect.test.ts`, `frontend/src/lib/og.test.tsx`, `frontend/src/lib/api/server.redirect.test.ts` | Máy chủ HTTP thật trả 302: Turnstile, Stripe, OG và fetch phía server không đi theo redirect                                                                                                                                                                                                          |
+| `backend/tests/app.test.ts`, `mailer.test.ts`, `securityHardening.integration.test.ts`                                   | `redactUrlForLog` che giá trị tham số nhạy cảm ở mọi đường dẫn; log lỗi mailer không chứa địa chỉ nhận                                                                                                                                                                                                |
+| `frontend/src/features/admin/components/AdminAuditLog.test.tsx`                                                          | Nhãn tiếng Việt `auth.*`, lọc nhóm "Xác thực", trạng thái đang tải/rỗng/lỗi                                                                                                                                                                                                                           |
+
+Kết quả cổng kiểm lát 3a (2026-12-04, Postgres tạm `beanbox-w6-testdb`, không đụng DB dev):
+
+- Backend: lint, typecheck, format:check, build sạch; `test:coverage` 120 tệp, 2320 test qua (thêm 1 test 2FA sau lượt chạy đầy đủ, chạy riêng tệp đó 30/30 qua), độ phủ câu lệnh 96,29%, nhánh 89,3%, hàm 97,65%, dòng 97,79%.
+- Frontend: lint, typecheck, format:check, build sạch; `test:coverage` 124 tệp, 1083 test qua, độ phủ câu lệnh 86,5%, nhánh 81,01%, hàm 86,05%, dòng 89,01%.
+- Drift migration (`prisma migrate diff`, Postgres tạm): "No difference detected", mã thoát 0. Backfill của migration `20261204090000_d091_session_absolute_ttl` kiểm tay: hai token cùng family tạo cách nhau 9 và 2 ngày đều nhận mốc 9 ngày trước.
+- E2E trên DB tạm và cổng 4310/3310: chromium và mobile-390, 39 test qua (gồm `two-factor.spec.ts` dùng mã dự phòng mới). `seed` và `seed:rich` chạy được trên DB tạm (mật khẩu seed không bị chính sách mới chặn).
+- Semgrep (`sh .semgrep/scan.sh`): 0 ERROR, 0 WARNING (7 INFO helmet đã biết). Lần quét đầu bắt `node_password` ở hằng danh sách mật khẩu phổ biến (tên biến có "PASSWORD"); đổi tên thành `BLOCKLIST_RAW`.
+- gitleaks: `git` (37 commit) và `dir` trên cây làm việc (tệp theo dõi và chưa theo dõi, không ignore) đều 0 phát hiện. Quét `dir` cả thư mục sẽ báo `backend/.env` (tệp cục bộ đã ignore) và artefact `frontend/.next`; đó không phải tệp trong repo.
+- Liên kết README và `docs/*.md`: 380 liên kết, 0 lỗi.
+
+## Kiểm thử lát 3b: container và ảnh upload (D-092, D-093)
+
+**Lint Docker/compose cục bộ và trong CI** (job `docker`, bước "Lint Dockerfile và compose"; cần Docker và Node):
+
+```bash
+sh .docker-lint/lint.sh   # từ gốc repo; Git Bash/PowerShell đều chạy được; mã thoát 0 = đạt
+```
+
+Gồm ba phần: (1) hadolint v2.15.1 (image ghim digest) cho 4 Dockerfile (backend, frontend, `deploy/caddy`, `deploy/backup`), chặn ở mức `error`, cấu hình `.hadolint.yaml`; (2) `trivy config` (cùng image Trivy ghim ở `ci.yml`), in bảng mọi mức rồi chặn HIGH/CRITICAL, ngoại lệ `.trivyignore.yaml`; (3) `.docker-lint/check-compose-hardening.mjs` trên `docker compose config --format json` của prod (kèm profile backup, tools), demo, demo + `.zap/compose.scan.yml` và dev: mọi service phải `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true`, không `privileged`/`host`, cổng publish chỉ `127.0.0.1` (Caddy của prod là ngoại lệ có lý do). Trivy không có scanner docker-compose nên phần (3) là bằng chứng cho T-56. Lần đầu Trivy tải bộ luật vào volume `beanbox-trivy-cache` (cần mạng); xóa bằng `docker volume rm beanbox-trivy-cache`.
+
+Phân loại phát hiện lần chạy 2026-12-04:
+
+| Công cụ      | Phát hiện                                                                                 | Xử lý                                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| hadolint     | `backend/Dockerfile`: không phân tích được heredoc `COPY <<'SH'` (lỗi cú pháp, mức error) | Sửa: entrypoint thành tệp `backend/docker-entrypoint.sh`                                                 |
+| hadolint     | DL3008 (ghim phiên bản apt) ở backend và backup                                           | Ngoại lệ toàn cục `.hadolint.yaml`, lý do ở D-092 mục 8                                                  |
+| hadolint     | DL3066 (USER bằng tên) ở backend, frontend, caddy                                         | Ngoại lệ toàn cục `.hadolint.yaml`, lý do ở D-092 mục 8                                                  |
+| hadolint     | DL4006 (pipefail) ở backup                                                                | Ngoại lệ cục bộ `# hadolint ignore=DL4006` kèm lý do trong `deploy/backup/Dockerfile`                    |
+| trivy config | DS-0002 HIGH: backup chạy root                                                            | Ngoại lệ `.trivyignore.yaml` chỉ cho `deploy/backup/Dockerfile` (compose bỏ mọi capability; D-092 mục 6) |
+| trivy config | DS-0026 LOW: thiếu `HEALTHCHECK` ở caddy và backup                                        | Chỉ báo cáo (dưới ngưỡng chặn); healthcheck khai ở compose                                               |
+
+Sau lọc: hadolint 0 mức error (còn 0 cảnh báo), `trivy config` 0 HIGH/CRITICAL (2 LOW báo cáo), kiểm compose 4 nhóm đều đạt (prod 6 service, demo 5, demo + scan 5, dev 4 với hai service profile `app` được miễn có ghi chú).
+
+**Test ảnh upload** (backend dùng Postgres thật; ảnh mẫu sinh bằng sharp tất định ở `backend/tests/imageFixtures.ts`, không ngẫu nhiên):
+
+| Tệp                                                                       | Nội dung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/tests/adminProducts.integration.test.ts` (`POST /admin/uploads`) | JPEG/PNG/WebP thật -> 201, tệp lưu giải mã được, đúng định dạng/kích thước, `size` = kích thước tệp lưu; 5 MB đúng (ảnh thật + đệm) nhận, > 5 MB 413; magic bytes lệch, Content-Type lạ, body rỗng -> 400 như cũ                                                                                                                                                                                                                                                                                                                                            |
+| nhóm `mã hóa lại bằng sharp (D-093)`                                      | JPEG có EXIF (GPS, Orientation 6, chuỗi nhận dạng) -> bản lưu không còn EXIF/ICC/XMP/Orientation và đã xoay đúng (kiểm theo điểm ảnh: đỏ trên, xanh dưới); polyglot (ZIP + PHP + HTML nối sau ảnh) cho cả JPEG/PNG/WebP -> 201 và payload không có trong tệp lưu; chuỗi văn bản trong EXIF không còn; header đúng nhưng thân hỏng/cụt -> 400 và không ghi tệp; PNG khai báo nhưng dữ liệu JPEG (kể cả ghép magic PNG vào JPEG) -> 400; PNG 7000x6000 (42 MP, ~1 MB) -> 400 với thông báo riêng và không ghi tệp; 3000x1000 -> 2560x853, ảnh 16x8 giữ nguyên |
+| `backend/tests/securityHardening.integration.test.ts`                     | Test upload cũ dùng ảnh thật nhỏ thay buffer giả; giữ nguyên ý nghĩa (magic bytes, 5 MB, 403/401, tên ngẫu nhiên, nosniff)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+Seed (`/uploads/seed/*.svg`) và allowlist ảnh đại diện (D-081) không đi qua `POST /admin/uploads`; không đổi, test hiện có vẫn xanh.
+
+Kết quả cổng kiểm lát 3b (2026-12-04, Windows, Postgres 17 tạm `beanbox-w6-testdb`, không đụng DB/volume dev):
+
+- Backend: lint, typecheck, format:check, build sạch; `test:coverage` 120 tệp, **2328 test qua**, độ phủ câu lệnh 96,27%, nhánh 89,28%, hàm 97,65%, dòng 97,8% (trên ngưỡng D-055).
+- Frontend: lint, typecheck, format:check, build sạch; `test:coverage` 124 tệp, 1083 test qua, độ phủ 86,5% / 81,01% / 86,05% / 89,01%.
+- Drift migration (`prisma migrate diff` trên Postgres tạm): "No difference detected".
+- E2E (chromium + mobile-390, DB tạm, cổng 4110/3110): 39 test qua.
+- Demo một lệnh (`docker compose -f docker-compose.demo.yml -p beanbox-w6-h up -d --build --wait`, project riêng, cổng 3300/8026 trống trước): lần có cache một phần 182 giây; lần có cache build 26 giây (DB mới). `init` thoát 0. Trang chủ, trang sản phẩm, danh mục, đăng nhập admin, API phân tích (`overview`, `customers`, `inventory`) và trang `/admin/phan-tich` trả 200. **Upload thật qua admin**: JPEG 3000x2000 có EXIF Orientation 6 -> 201, tệp phục vụ lại là 1707x2560 (đã xoay, thu về 2560 px), không còn EXIF; `next/image` tối ưu ảnh vừa tải lên 200. Log frontend/backend không có lỗi ghi file sau khi thêm tmpfs `/app/.next/server/route-cache` (lần chạy đầu bắt được `Failed to update prerender cache ... ENOENT`). Gửi thư qua mailpit đã siết 250 OK, restart `db` đã siết healthy lại.
+- `docker inspect` stack demo: db, mailpit, backend, frontend, init đều `CapDrop [ALL]`, `CapAdd []`, `SecurityOpt [no-new-privileges:true]`, `ReadonlyRootfs true`; `CapEff` của backend = 0; ghi `/app/x` bị `Read-only file system`, `/app/uploads` ghi được.
+- Prod compose dựng cục bộ với env giả an toàn (project `beanbox-w6-prod`, `HTTP_PORT=18080`, `HTTPS_PORT=18443`, `NODE_ENV=production`): 187 giây, backend/frontend/db/caddy healthy, `seed` (profile tools) chạy xong, đăng nhập admin và upload PNG qua Caddy HTTPS 201 và phục vụ lại 200, `backup` (profile backup, thư mục đích tạm) tạo dump + nén uploads thành công, Caddy 80 -> 308 sang HTTPS; mọi container `CapDrop [ALL]`, `ReadOnly true`, Caddy có sysctl `ip_unprivileged_port_start=0`. Caddy nghe cổng 80/443 bên trong container đã kiểm riêng (`docker run`, `cap_drop ALL`, NNP, `read_only`). Chưa chạy trên VPS thật.
+- Dev compose: dựng riêng `db` + `mailpit` bằng project `beanbox-w6-dev` và cổng 55433/58026 (override tạm), initdb từ `docker/db-init` chạy, `psql` OK, mailpit 200; đã xóa. Không đụng stack dev của chủ dự án.
+- ZAP baseline (`sh .zap/baseline.sh beanbox-w6-h zap-out`) trên stack demo đã siết: FAIL 0, WARN-NEW 1, PASS 63 (High 0; Medium 4 và Low 4 đều đã phân loại ở `.zap/rules.tsv`/`security.md` §6).
+- Semgrep (`sh .semgrep/scan.sh`): 0 ERROR, 0 WARNING, 7 INFO (helmet đã biết). actionlint (`rhysd/actionlint:1.7.7` và `latest`): sạch; sửa hai ghi chú SC2015 cũ của hai bước tóm tắt (đổi `A && B || true` thành `if`).
+- gitleaks `v8.30.0`: `git` (37 commit) 0 phát hiện; `dir` trên cây làm việc (tệp theo dõi và chưa theo dõi, không gồm tệp bị ignore) 0 phát hiện, sau khi allowlist khóa TOTP giả của `.docker-lint/lint.sh` (cùng giá trị đã allowlist ở `ci.yml`).
+- Liên kết README và `docs/*.md`: 363 liên kết nội bộ (không tính `http(s)`/`mailto`), 0 lỗi (đường dẫn và anchor).
+
+Chưa đo: bộ nhớ đỉnh của sharp với ảnh sát 40 MP dưới `mem_limit` 448m của prod; hiệu năng ISR khi cache Next nằm trên tmpfs.
+
+## Kiểm thử lát 3c: chuỗi cung ứng, fuzz, log lỗi, khóa (D-094, D-095, D-096)
+
+### Cổng npm audit, ngoại lệ có hạn, SBOM (D-094)
+
+```bash
+node --test scripts/audit-gate.test.mjs                 # 10 unit test của logic cổng (không cần mạng, không cần DB)
+node scripts/audit-gate.mjs --dir backend               # npm audit --omit=dev --json, đỏ khi có advisory >= high chưa được miễn
+node scripts/audit-gate.mjs --dir frontend --now 2027-03-01   # "ngày hiện tại" tùy chọn để thử hết hạn
+npm sbom --sbom-format cyclonedx --omit dev --package-lock-only   # chạy trong backend/ hoặc frontend/ (npm >= 10)
+```
+
+Cổng đỏ khi: có advisory mức high hoặc critical (khóa là mã GHSA + tên gói + phạm vi) không có ngoại lệ; ngoại lệ đã hết hạn; file ngoại lệ sai (thiếu `reason`, ngày sai định dạng, `expires` trước `added`, hạn quá 90 ngày). Ngoại lệ không còn dùng được in ra để dọn.
+
+**Thêm một ngoại lệ có hạn** (chỉ khi không nâng được và không có `overrides` an toàn):
+
+1. npm: thêm một mục vào `security/audit-exceptions.json`, ví dụ:
+
+   ```json
+   {
+     "id": "GHSA-xxxx-xxxx-xxxx",
+     "package": "ten-goi",
+     "scope": "backend",
+     "reason": "Vì sao không ảnh hưởng đường chạy của BeanBox hoặc vì sao chưa có bản vá",
+     "added": "2026-12-04",
+     "expires": "2027-02-01"
+   }
+   ```
+
+   `expires` tối đa 90 ngày sau `added`; chạy lại `node --test scripts/audit-gate.test.mjs` và cổng ở cả hai thư mục.
+
+2. Image: thêm mục `vulnerabilities` vào `.trivyignore.yaml` (`id`: CVE, `paths`, `statement`: lý do, `expired_at`: YYYY-MM-DD, tối đa 90 ngày); Trivy tự bỏ qua mục đã hết hạn nên CI đỏ lại.
+3. Ghi quyết định (ai chấp nhận, vì sao) ở `decisions.md`; khi hết hạn: nâng bản vá, hoặc gia hạn kèm lý do mới. Hiện cả hai danh sách đều rỗng.
+
+Trạng thái 2026-12-04: `npm audit --omit=dev` backend 0, frontend 0 (trước: backend 1 critical `cross-spawn`, 3 high chuỗi `prisma` → `@prisma/config` → `effect`; xử lý bằng `npm audit fix` và `overrides` `effect ^3.22.6`, xem D-094 mục 1). Trivy image (`--severity CRITICAL --ignore-unfixed --exit-code 1`, `.trivyignore.yaml`): trước 1 CRITICAL có bản vá mỗi image (`cross-spawn` 7.0.6 trong npm đóng gói sẵn của image `node`), sau khi gỡ npm khỏi stage runtime: backend 0, frontend 0; HIGH có bản vá còn lại (gói hệ điều hành) chỉ báo cáo: backend 6, frontend 7. SBOM chạy cục bộ: backend 271, frontend 44 thành phần (CycloneDX 1.5); image backend 398 thành phần (CycloneDX 1.7). Không commit file SBOM (artifact `sbom-npm`, `sbom-image` trong CI).
+
+### Fuzz với seed cố định (D-095)
+
+```bash
+cd backend && npm test                       # gồm properties.test.ts (21 property, ~3 giây) và logSafe/rejectNul
+cd backend && npm run test:fuzz              # fuzz API: 138 route, 6594 request, ~40 giây; cần TEST_DATABASE_URL (_test)
+cd frontend && npx vitest run src/lib/properties.test.ts   # 5 property phía frontend
+```
+
+Seed cố định `FUZZ_SEED = 20261204` (`backend/tests/fcConfig.ts`) và `numRuns` cố định nên kết quả lặp lại được; khi một property đỏ, fast-check in `seed`/`path` để chạy lại đúng ca, và thông báo của fuzz API ghi route, vai trò, loại payload, tham số đường dẫn, query. Muốn quét vùng khác, đổi `FUZZ_SEED` tạm thời (không commit nếu không có lý do).
+
+| Tệp                                                            | Nội dung                                                                                                                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `backend/tests/properties.test.ts` (21)                        | CSV (round-trip, ô không bắt đầu bằng `= + - @ tab CR`), SĐT, `redactUrlForLog`, VietQR + CRC16, base32 + mã dự phòng, `resolveRange`, `getPasswordPolicyError`, `slugify`           |
+| `frontend/src/lib/properties.test.ts` (5)                      | `safeRedirect`, `serializeJsonLd`, `normalizePhone`/`isValidPhone`, `validatePassword`                                                                                               |
+| `backend/tests/fuzz/apiFuzz.fuzz.ts` (140 test: 138 route + 2) | Payload dị dạng cho mọi route (loại trừ `DELETE /me`); khẳng định không 5xx, schema lỗi đúng, không lộ nội bộ, không ô nhiễm prototype, 4xx không đổi dữ liệu, không 2xx sai vai trò |
+| `backend/tests/routeCatalog.ts`                                | `discoverRoutes` và bảng `CLASSES` dùng chung với `securityAuthz.integration.test.ts`                                                                                                |
+| `backend/tests/rejectNul.integration.test.ts` (5)              | Hồi quy F-1 (`%` sai) và F-2 (NUL) từ fuzz, kèm `details[0].field`                                                                                                                   |
+
+Kết quả lần chạy cuối: fuzz API 6594 request (1447 phản hồi 2xx, 5147 phản hồi 4xx, **0 phản hồi 5xx**), 38,5 giây. Lỗi tìm thấy (F-1: `URIError` -> 500; F-2: NUL -> 500 ở nhiều route) đã sửa; xem D-095 mục 5. Thử ngược: bỏ `rejectNul` thì 42 route của bộ fuzz đỏ.
+
+### Log lỗi và kiểm kê (D-096)
+
+`backend/tests/logSafe.test.ts` (7 test): serializer `err` với lỗi Prisma (validation và known), lỗi thường (che email và số dài), stack/cause, logger thật qua luồng ghi tiêm vào (`createLogger`), và `errorHandler` trả 500 chung. `frontend/src/lib/api/server.test.ts`: lỗi mạng của `serverGet` không mang URL, query hay secret.
+
+### Kết quả cổng kiểm cuối Đợt 6 (2026-12-04, Windows, Postgres 17 tạm `beanbox-w6-testdb`, không đụng DB/volume dev)
+
+- Backend: lint, typecheck, format:check, build sạch; `test:coverage` 123 tệp, **2361 test qua**, độ phủ câu lệnh 96,25%, nhánh 89,26%, hàm 97,61%, dòng 97,77% (trên ngưỡng D-055); `test:fuzz` 140 test qua.
+- Frontend: lint, typecheck, format:check, build sạch; `test:coverage` 125 tệp, **1089 test qua**, độ phủ 86,52% / 81,08% / 86,05% / 89,02%.
+- `node --test scripts/audit-gate.test.mjs`: 10 test qua. `npm audit --omit=dev` qua cổng: backend, frontend đạt.
+- Drift migration (`prisma migrate diff`, Postgres tạm): "No difference detected".
+- E2E (chromium + mobile-390, Edge, DB tạm, cổng 4150/3150, Mailpit tạm): 39 test qua, 3,5 phút.
+- Docker: build backend (runtime), frontend, Caddy sạch; Trivy chặn CRITICAL có bản vá (`--ignore-unfixed --exit-code 1`) hai image: exit 0. `sh .docker-lint/lint.sh`: exit 0 (hadolint 0 mức error, `trivy config` 0 HIGH/CRITICAL, kiểm siết compose: prod 6, demo 5, demo + scan 5, dev 4 service đạt).
+- Demo một lệnh (`docker compose -f docker-compose.demo.yml -p beanbox-w6-demo up -d --build --wait`, project riêng, cổng 3300/8026 trống trước): **164 giây** (build gần như không cache cho backend/frontend), `up` thoát 0, mọi service healthy; trên stack này `GET /api/v1/products/%E0%A4%A` -> 400 và `/products/%00` -> 400 (trước 500).
+- ZAP baseline (`sh .zap/baseline.sh beanbox-w6-demo`): 0 FAIL, 1 WARN (CSP wildcard, đã biết), 63 PASS; exit 0.
+- Semgrep (`sh .semgrep/scan.sh <thư mục tạm>`): 0 ERROR, 0 WARNING, 7 INFO (helmet đã biết). actionlint 1.7.7: sạch. gitleaks `v8.30.0`: `git` (37 commit) 0 phát hiện; `dir` trên cây làm việc (tệp theo dõi và chưa theo dõi) 0 phát hiện, sau khi allowlist hai giá trị giả của fixture fuzz (`.gitleaks.toml`, theo cặp đường dẫn + giá trị).
+- `docker compose config`: prod (env giả), prod `--profile backup --profile tools`, demo, demo + `.zap/compose.scan.yml`, dev `--profile app`: đều hợp lệ.
+- Liên kết README, `docs/*.md`, `SECURITY.md`: 419 liên kết nội bộ, 0 lỗi (đường dẫn và anchor).
+
+Chưa đo / chưa chạy: các bước CI mới (cổng audit, Trivy chặn, SBOM, fuzz) chưa chạy trên runner GitHub (chạy tương đương cục bộ); `npm sbom` trên runner dùng npm của Node 22 (10.x), cục bộ dùng npm 11.
+
 ## Kiểm drift migration
 
 Job `backend` chạy `prisma migrate diff` để bắt trường hợp sửa `schema.prisma` mà quên tạo migration. Prisma 7 bỏ cờ `--shadow-database-url` và đổi `--to-schema-datamodel` thành `--to-schema`: DB shadow lấy từ biến `SHADOW_DATABASE_URL` qua `backend/prisma.config.ts` (phải khác DB chính, nếu trùng Prisma báo lỗi P3025). Chạy cục bộ với một Postgres tạm (không đụng DB dev):
@@ -518,40 +667,40 @@ Rào an toàn (`backend/scripts/demoDbGuard.ts`, test `backend/tests/demoDbGuard
 
 Máy: Intel i5-13450HX, 16 luồng, 8 GB RAM khả dụng, Windows 11, Postgres 17 trong Docker (shared_buffers 128MB, work_mem 4MB mặc định), backend `tsx` cục bộ, đo HTTP thật có Bearer ADMIN, 7 lần sau 1 lần làm nóng, lấy trung vị (p50). "Trước" = mã ở HEAD của Bước 4; "Sau" = mã Bước 5. Khoảng 30 ngày và 365 ngày kết thúc hôm nay. Máy cá nhân có nhiễu +-30%, đọc theo bậc độ lớn.
 
-| Endpoint | Khoảng | Trước (ms) | Sau (ms) |
-| --- | --- | ---: | ---: |
-| `inventory` | (không theo khoảng) | 453 | 102 |
-| `export:inventory(slowMovers)` | (không theo khoảng) | 453 | 141 |
-| `overview` | 30 ngày | 27 | 40 |
-| `overview` | 365 ngày | 62 | 54 |
-| `breakdown:category` | 30 ngày | 273 | 170 |
-| `breakdown:category` | 365 ngày | 1242 | 890 |
-| `breakdown:brand` | 30 ngày | 237 | 154 |
-| `breakdown:brand` | 365 ngày | 1174 | 812 |
-| `breakdown:paymentMethod` | 30 ngày | 19 | 18 |
-| `breakdown:paymentMethod` | 365 ngày | 29 | 23 |
-| `breakdown:shippingMethod` | 30 ngày | 17 | 20 |
-| `breakdown:shippingMethod` | 365 ngày | 30 | 24 |
-| `breakdown:province` | 30 ngày | 26 | 22 |
-| `breakdown:province` | 365 ngày | 53 | 42 |
-| `top-products:revenue` | 30 ngày | 64 | 55 |
-| `top-products:revenue` | 365 ngày | 409 | 404 |
-| `top-products:quantity` | 30 ngày | 63 | 52 |
-| `top-products:quantity` | 365 ngày | 386 | 400 |
-| `top-customers:revenue` | 30 ngày | 38 | 35 |
-| `top-customers:revenue` | 365 ngày | 179 | 174 |
-| `top-customers:orders` | 30 ngày | 32 | 32 |
-| `top-customers:orders` | 365 ngày | 170 | 242 |
-| `customers` | 30 ngày | 64 | 88 |
-| `customers` | 365 ngày | 62 | 77 |
-| `operations` | 30 ngày | 323 | 104 |
-| `operations` | 365 ngày | 327 | 132 |
-| `coupons` | 30 ngày | 41 | 18 |
-| `coupons` | 365 ngày | 55 | 65 |
-| `export:top-products(200)` | 30 ngày | 63 | 64 |
-| `export:top-products(200)` | 365 ngày | 412 | 434 |
-| `export:operations` | 30 ngày | 327 | 81 |
-| `export:operations` | 365 ngày | 326 | 150 |
+| Endpoint                       | Khoảng              | Trước (ms) | Sau (ms) |
+| ------------------------------ | ------------------- | ---------: | -------: |
+| `inventory`                    | (không theo khoảng) |        453 |      102 |
+| `export:inventory(slowMovers)` | (không theo khoảng) |        453 |      141 |
+| `overview`                     | 30 ngày             |         27 |       40 |
+| `overview`                     | 365 ngày            |         62 |       54 |
+| `breakdown:category`           | 30 ngày             |        273 |      170 |
+| `breakdown:category`           | 365 ngày            |       1242 |      890 |
+| `breakdown:brand`              | 30 ngày             |        237 |      154 |
+| `breakdown:brand`              | 365 ngày            |       1174 |      812 |
+| `breakdown:paymentMethod`      | 30 ngày             |         19 |       18 |
+| `breakdown:paymentMethod`      | 365 ngày            |         29 |       23 |
+| `breakdown:shippingMethod`     | 30 ngày             |         17 |       20 |
+| `breakdown:shippingMethod`     | 365 ngày            |         30 |       24 |
+| `breakdown:province`           | 30 ngày             |         26 |       22 |
+| `breakdown:province`           | 365 ngày            |         53 |       42 |
+| `top-products:revenue`         | 30 ngày             |         64 |       55 |
+| `top-products:revenue`         | 365 ngày            |        409 |      404 |
+| `top-products:quantity`        | 30 ngày             |         63 |       52 |
+| `top-products:quantity`        | 365 ngày            |        386 |      400 |
+| `top-customers:revenue`        | 30 ngày             |         38 |       35 |
+| `top-customers:revenue`        | 365 ngày            |        179 |      174 |
+| `top-customers:orders`         | 30 ngày             |         32 |       32 |
+| `top-customers:orders`         | 365 ngày            |        170 |      242 |
+| `customers`                    | 30 ngày             |         64 |       88 |
+| `customers`                    | 365 ngày            |         62 |       77 |
+| `operations`                   | 30 ngày             |        323 |      104 |
+| `operations`                   | 365 ngày            |        327 |      132 |
+| `coupons`                      | 30 ngày             |         41 |       18 |
+| `coupons`                      | 365 ngày            |         55 |       65 |
+| `export:top-products(200)`     | 30 ngày             |         63 |       64 |
+| `export:top-products(200)`     | 365 ngày            |        412 |      434 |
+| `export:operations`            | 30 ngày             |        327 |       81 |
+| `export:operations`            | 365 ngày            |        326 |      150 |
 
 Thay đổi truy vấn (kết quả không đổi; test tích hợp hiện có giữ nguyên và đều qua):
 
@@ -663,7 +812,6 @@ Kết quả (2026-11-23, Windows, Docker Desktop, Edge): build không cache 280 
 - **Docker/CI:** `docker compose config -q` cho dev, prod (env giả như CI, kèm profile `backup`, `tools`) và demo đều 0; prod có `stop_grace_period: 30s` cho backend.
 - **E2E** (`guest-order`, `accounts`, `compare`, `m6b`; DB tạm migrate + seed mới; cổng API 4200 và web 3200; `E2E_BROWSER_CHANNEL=msedge`): 9/9 đạt ở lượt chạy lại. Lượt đầu (server dev khởi động nguội) 8/9: `guest-order` nhận `POST /cart/items` 404 ngay khi `next dev` mới khởi động; chạy lại riêng spec đó và chạy lại cả bộ đều đạt (thuộc nhóm lỗi khởi động nguội đã ghi ở các đợt trước, không tái hiện).
 - **Chưa kiểm:** `a11y`, `csp`, `payments-demo`, `two-factor` (không đụng luồng của chúng); `AVATAR_URL_HOSTS` với CSP `img-src` thật; CI trên runner GitHub thật.
-
 
 ### Kết quả kiểm Đợt 5 task 2 (2026-11-23, Windows, Postgres 17 tạm, Edge)
 

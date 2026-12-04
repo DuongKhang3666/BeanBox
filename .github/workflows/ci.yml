@@ -76,6 +76,10 @@ jobs:
       - run: npm run typecheck
       # Chạy test kèm coverage (ngưỡng ở vitest.config.ts, D-055); tụt dưới ngưỡng thì job fail.
       - run: npm run test:coverage
+      # D-095: fuzz API với seed cố định (tests/fuzz, ~1 phút). Đặt trong job backend vì dùng chung Postgres service và
+      # DB test đã migrate; không làm chậm `npm test` vì chạy bằng cấu hình vitest riêng.
+      - name: Fuzz API (seed cố định)
+        run: npm run test:fuzz
       - name: Tóm tắt coverage backend
         if: ${{ !cancelled() }}
         run: |
@@ -252,7 +256,8 @@ jobs:
         run: sh .semgrep/scan.sh "$RUNNER_TEMP/semgrep"
       - name: Tóm tắt Semgrep
         if: ${{ !cancelled() }}
-        run: '[ -f "$RUNNER_TEMP/semgrep/summary.md" ] && cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY" || true'
+        run: |
+          if [ -f "$RUNNER_TEMP/semgrep/summary.md" ]; then cat "$RUNNER_TEMP/semgrep/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Upload SARIF Semgrep
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -280,7 +285,8 @@ jobs:
         run: sh .zap/baseline.sh "$COMPOSE_PROJECT" "$RUNNER_TEMP/zap"
       - name: Tóm tắt ZAP
         if: ${{ !cancelled() }}
-        run: '[ -f "$RUNNER_TEMP/zap/summary.md" ] && cat "$RUNNER_TEMP/zap/summary.md" >> "$GITHUB_STEP_SUMMARY" || true'
+        run: |
+          if [ -f "$RUNNER_TEMP/zap/summary.md" ]; then cat "$RUNNER_TEMP/zap/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Upload báo cáo ZAP (html, json)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -307,19 +313,40 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: npm audit (chỉ báo cáo, không làm fail)
+      # D-094: cổng npm audit CHẶN ở mức high trở lên (chỉ phụ thuộc production), trừ ngoại lệ còn hạn ở
+      # security/audit-exceptions.json (tối đa 90 ngày; hết hạn thì đỏ). Logic ở scripts/audit-gate.mjs.
+      - name: Unit test audit-gate
+        run: node --test scripts/audit-gate.test.mjs
+      - name: npm audit backend (chặn high/critical)
+        run: node scripts/audit-gate.mjs --dir backend | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: npm audit frontend (chặn high/critical)
+        run: node scripts/audit-gate.mjs --dir frontend | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Báo cáo đầy đủ (mọi mức, chỉ để xem)
         continue-on-error: true
         run: |
-          {
-            echo "## npm audit (mức high trở lên)"
-            for dir in backend frontend; do
-              echo ""
-              echo "### $dir"
-              echo '```'
-              (cd "$dir" && npm audit --audit-level=high 2>&1) || true
-              echo '```'
-            done
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for dir in backend frontend; do
+            echo "### npm audit $dir (đầy đủ, chỉ báo cáo)" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            (cd "$dir" && npm audit 2>&1) >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          done
+      # SBOM CycloneDX từ lockfile (không cần cài), chỉ phụ thuộc production. Không commit vào repo.
+      - name: SBOM CycloneDX (backend, frontend)
+        run: |
+          mkdir -p "$RUNNER_TEMP/sbom"
+          for dir in backend frontend; do
+            (cd "$dir" && npm sbom --sbom-format cyclonedx --omit dev --package-lock-only) \
+              > "$RUNNER_TEMP/sbom/$dir.cdx.json"
+          done
+      - name: Upload SBOM npm
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-npm
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+          retention-days: 30
 
   docker:
     runs-on: ubuntu-latest
@@ -341,6 +368,12 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # D-092: hadolint (chặn mức error), `trivy config` (chặn HIGH/CRITICAL, ngoại lệ ở .trivyignore.yaml) và kiểm
+      # siết container (cap_drop ALL, no-new-privileges, read_only, chỉ bind 127.0.0.1) trên mọi compose. Image ghim
+      # digest trong .docker-lint/lint.sh; chạy cục bộ: sh .docker-lint/lint.sh
+      - name: Lint Dockerfile và compose (hadolint, trivy config, kiểm siết container)
+        timeout-minutes: 8
+        run: sh .docker-lint/lint.sh
       - name: Build image backend
         run: docker build --target runtime -t beanbox-backend:ci backend
       - name: Build image frontend
@@ -353,7 +386,7 @@ jobs:
         run: >-
           docker run --rm --entrypoint sh beanbox-backup:ci
           -c 'rclone version && age --version && pg_dump --version'
-      # D-067: Trivy chỉ BÁO CÁO (không chặn CI): HIGH/CRITICAL đã có bản vá, ghi bảng vào Job Summary.
+      # D-067: bước này chỉ BÁO CÁO HIGH/CRITICAL đã có bản vá vào Job Summary (chặn CRITICAL ở bước sau, D-094).
       - name: Cache cơ sở dữ liệu Trivy
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -364,7 +397,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         env:
-          # Ghim phiên bản + digest; Dependabot không cập nhật tham chiếu này, nâng tay khi cần.
+          # Ghim phiên bản + digest; Dependabot không cập nhật tham chiếu này, nâng tay (xem D-094).
           TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
         run: |
           mkdir -p "$HOME/.cache/trivy"
@@ -394,6 +427,43 @@ jobs:
               console.log(out.join(String.fromCharCode(10)));
             " >> "$GITHUB_STEP_SUMMARY"
           done
+      # D-094: CHẶN khi có CRITICAL đã có bản vá (--ignore-unfixed) trong image backend/frontend; HIGH vẫn chỉ báo
+      # cáo ở bước trên. Ngoại lệ ảnh: mục `vulnerabilities` trong .trivyignore.yaml với `expired_at` (tối đa 90 ngày).
+      - name: Trivy chặn CRITICAL có bản vá (backend, frontend)
+        timeout-minutes: 8
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+        run: |
+          for img in beanbox-backend:ci beanbox-frontend:ci; do
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              -v "$GITHUB_WORKSPACE/.trivyignore.yaml:/ignore.yaml:ro" \
+              "$TRIVY_IMAGE" image --severity CRITICAL --ignore-unfixed --exit-code 1 \
+              --no-progress --scanners vuln --ignorefile /ignore.yaml "$img"
+          done
+      # D-094: SBOM CycloneDX của hai image (artifact, không commit).
+      - name: SBOM CycloneDX của image (backend, frontend)
+        timeout-minutes: 8
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+        run: |
+          mkdir -p "$RUNNER_TEMP/sbom-image"
+          for img in backend frontend; do
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              -v "$RUNNER_TEMP/sbom-image:/out" \
+              "$TRIVY_IMAGE" image --format cyclonedx --output "/out/$img.image.cdx.json" \
+              --no-progress "beanbox-$img:ci"
+          done
+      - name: Upload SBOM image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-image
+          path: ${{ runner.temp }}/sbom-image
+          if-no-files-found: error
+          retention-days: 30
       - name: Selftest backup off-site (D-043)
         timeout-minutes: 5
         run: >-
@@ -430,3 +500,7 @@ jobs:
             --profile backup --profile tools config -q
       - name: docker compose config (demo một lệnh, D-066)
         run: docker compose -f docker-compose.demo.yml config -q
+      - name: docker compose config (demo + override quét ZAP, dev)
+        run: |
+          docker compose -f docker-compose.demo.yml -f .zap/compose.scan.yml config -q
+          docker compose -f docker-compose.yml --profile app config -q

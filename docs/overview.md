@@ -2,11 +2,11 @@
 
 > Trang này dành cho người muốn nắm nhanh dự án trong vài phút (ví dụ người phỏng vấn). Chi tiết từng quyết định ở [decisions.md](decisions.md); cách chạy demo ở [README](../README.md).
 
-BeanBox là web thương mại điện tử bán hạt cà phê, dụng cụ pha chế và phụ kiện (giao diện tiếng Việt, tiền VND). Dự án gồm storefront Next.js, REST API Express + Prisma + PostgreSQL và khu quản trị có phân tích kinh doanh. Dự án chạy trên localhost: thanh toán (VNPay giả, MoMo giả, chuyển khoản VietQR demo) và vận chuyển (mã vận đơn, hành trình) đều là giả lập, nhưng được viết để đi qua đúng logic như khi nối nhà cung cấp thật: giá tính ở server, đặt đơn idempotent, giữ tồn kho trong transaction, callback thanh toán có chữ ký, phiên đăng nhập với refresh token xoay vòng và xác thực 2 lớp. Có 88 quyết định kỹ thuật (D-001 đến D-088) được ghi lại cùng đánh đổi. **Trạng thái dự án: roadmap R-01..R-24 đã đóng (2026-11-23); đang mở lại cho Đợt 6 – Bảo mật (D-085, 2026-12-03), bước 1 (tài liệu) và bước 2 (test phân quyền, SAST Semgrep, DAST ZAP) xong, bước 3 chưa làm.** CI có SAST Semgrep chặn mức ERROR và DAST ZAP baseline (đã chạy thật cục bộ, chưa trên runner GitHub); chưa có SBOM; xem [security.md](security.md) và [roadmap-next.md](roadmap-next.md).
+BeanBox là web thương mại điện tử bán hạt cà phê, dụng cụ pha chế và phụ kiện (giao diện tiếng Việt, tiền VND). Dự án gồm storefront Next.js, REST API Express + Prisma + PostgreSQL và khu quản trị có phân tích kinh doanh. Dự án chạy trên localhost: thanh toán (VNPay giả, MoMo giả, chuyển khoản VietQR demo) và vận chuyển (mã vận đơn, hành trình) đều là giả lập, nhưng được viết để đi qua đúng logic như khi nối nhà cung cấp thật: giá tính ở server, đặt đơn idempotent, giữ tồn kho trong transaction, callback thanh toán có chữ ký, phiên đăng nhập với refresh token xoay vòng và xác thực 2 lớp. Có 96 quyết định kỹ thuật (D-001 đến D-096) được ghi lại cùng đánh đổi. **Trạng thái dự án: hoàn thiện, chỉ bảo trì (Dependabot).** Roadmap R-01..R-24 đã đóng (2026-11-23); Đợt 6 – Bảo mật đã xong (2026-12-04, D-085..D-096): threat model, ASVS 5.0 L2, SAST Semgrep, DAST ZAP, test phân quyền tự liệt kê route, fuzz seed cố định, siết container, SBOM, `SECURITY.md`. Các bước CI mới đã chạy tương đương cục bộ, chưa chạy trên runner GitHub; xem [security.md](security.md) và [roadmap-next.md](roadmap-next.md).
 
 ## Quyết định theo chủ đề
 
-Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). Phần cuối liệt kê các quyết định còn lại để bảng phủ đủ D-001 đến D-088.
+Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). Phần cuối liệt kê các quyết định còn lại để bảng phủ đủ D-001 đến D-096.
 
 ### Bảo mật và phiên đăng nhập
 
@@ -23,6 +23,14 @@ Mỗi dòng trỏ tới mục tương ứng trong [decisions.md](decisions.md). 
 | [D-086](decisions.md#d-086-bảng-phân-loại-route-tường-minh-và-test-idorcsrf-đợt-6-bước-2-e) | Bảng phân loại route tường minh, test IDOR chéo người dùng và CSRF qua `text/plain` |
 | [D-087](decisions.md#d-087-sast-bằng-semgrep-ce-đợt-6-bước-2-c) | SAST Semgrep CE trong CI, chặn mức ERROR, 6 rule riêng có ca kiểm, ngoại lệ có lý do |
 | [D-088](decisions.md#d-088-dast-bằng-owasp-zap-đợt-6-bước-2-d) | DAST OWASP ZAP: baseline thụ động trong CI (`rules.tsv` có lý do), quét chủ động chạy tay; sửa lỗi form gửi GET lộ dữ liệu lên URL |
+| [D-089](decisions.md#d-089-sự-kiện-xác-thực-vào-audit-log-đợt-6-bước-3-việc-g) | Bảy sự kiện xác thực vào `AuditLog` cùng transaction, job dọn theo thời hạn giữ |
+| [D-090](decisions.md#d-090-chính-sách-mật-khẩu-theo-asvs-50-và-danh-sách-mật-khẩu-phổ-biến-đợt-6-bước-3-việc-i-và-ph-01) | Chính sách mật khẩu theo ASVS 5.0 (8–128 ký tự, không quy tắc thành phần) và danh sách mật khẩu phổ biến offline |
+| [D-091](decisions.md#d-091-trần-phiên-mã-dự-phòng-2fa-redirect-khi-gọi-ra-ngoài-pii-trong-log-đợt-6-bước-3-ph-02-đến-ph-05) | Trần phiên 30 ngày, mã dự phòng 2FA HMAC có muối, không theo redirect khi gọi ra ngoài, che PII trong log |
+| [D-092](decisions.md#d-092-siết-container-và-lint-dockerfilecompose-đợt-6-bước-3-việc-h) | Siết container (`cap_drop ALL`, `no-new-privileges`, `read_only`), hadolint và `trivy config` |
+| [D-093](decisions.md#d-093-mã-hóa-lại-ảnh-upload-bằng-sharp-đợt-6-bước-3-việc-j) | Giải mã và mã hóa lại ảnh tải lên bằng sharp, bỏ EXIF và dữ liệu nối |
+| [D-094](decisions.md#d-094-chuỗi-cung-ứng-cổng-npm-audit-trivy-chặn-critical-sbom-securitymd-đợt-6-bước-3-việc-k) | Chuỗi cung ứng: cổng `npm audit` chặn CI, Trivy chặn CRITICAL có bản vá, SBOM CycloneDX, ngoại lệ có hạn, `SECURITY.md` |
+| [D-095](decisions.md#d-095-fuzz-đầu-vào-với-seed-cố-định-đợt-6-bước-3-việc-f) | Fuzz đầu vào bằng `fast-check` với seed cố định: property test hàm thuần và fuzz API 138 route; sửa 2 lỗi 500 |
+| [D-096](decisions.md#d-096-vòng-đời-khóa-kiểm-kê-log-và-log-lỗi-không-chứa-dữ-liệu-người-dùng-đợt-6-bước-3-ph-10-v1611-t-50) | Vòng đời và xoay khóa, kiểm kê log, log lỗi không chứa dữ liệu người dùng |
 
 ### Tiền, đơn hàng và tồn kho
 
@@ -195,7 +203,7 @@ Kế hoạch từng đợt đã được gỡ khỏi repo khi chốt dự án (c
 | 3 (2026-11-23)             | Demo một lệnh, README có ảnh, overview, ghim SHA Actions và Trivy, `trackingNumber` unique, `robots.txt`, `REQUIRE_ADMIN_2FA`                         | D-066..D-070 |
 | 4 (2026-11-23)             | Ghi chú nội bộ, in phiếu hàng loạt, CSV sản phẩm, tách file lớn và hộp thoại chung, cache HTTP, khóa theo mã đơn, "Mua lại", giá vốn và lợi nhuận gộp | D-071..D-078 |
 | 5 (2026-11-23)             | Tắt êm server, đối soát giá sale, avatar an toàn, độ tươi hạt, E2E mobile và WebKit, đo tải; chốt dự án                                               | D-079..D-083 |
-| 6 (2026-12-03)             | Bảo mật, bước 1 (chỉ tài liệu): [security.md](security.md) gồm STRIDE, ASVS 5.0.0 L2, Top 10:2025, rủi ro chấp nhận, danh sách khoảng trống; bước 2 (E, C, D: test phân quyền, Semgrep, ZAP; tìm và sửa 1 lỗi form gửi GET) xong, bước 3 chưa làm; D-085..D-088 |
+| 6 (2026-12-03 đến 2026-12-04) | Bảo mật: [security.md](security.md) gồm STRIDE, ASVS 5.0.0 L2 (91 dòng: 57 Đạt, 22 Một phần, 5 Không đạt, 7 N/A), Top 10:2025, rủi ro chấp nhận; test phân quyền tự liệt kê route + IDOR, Semgrep, ZAP, sự kiện xác thực vào audit, chính sách mật khẩu, trần phiên, siết container, mã hóa lại ảnh, chuỗi cung ứng (SBOM, cổng audit), fuzz seed cố định, vòng đời khóa; Đợt 6 hoàn tất; D-085..D-096 |
 
 ## Đọc tiếp
 
@@ -204,5 +212,5 @@ Kế hoạch từng đợt đã được gỡ khỏi repo khi chốt dự án (c
 - [api-contract.md](api-contract.md) và [db-schema.md](db-schema.md): nguồn sự thật cho API và DB.
 - [testing.md](testing.md): kết quả kiểm thử, đo hiệu năng 100.000 đơn.
 - [security.md](security.md): mô hình đe dọa STRIDE, bảng kiểm ASVS 5.0.0 L2, ánh xạ Top 10:2025, rủi ro chấp nhận và khoảng trống bảo mật.
-- [roadmap-next.md](roadmap-next.md): roadmap đã đóng (dự án mở lại cho Đợt 6 – Bảo mật), việc đã làm và việc chủ dự án chốt không làm.
+- [roadmap-next.md](roadmap-next.md): roadmap đã đóng (Đợt 6 – Bảo mật đã xong), việc đã làm và việc chủ dự án chốt không làm.
 - [payments-setup.md](payments-setup.md): cấu hình sandbox và chế độ thanh toán giả.

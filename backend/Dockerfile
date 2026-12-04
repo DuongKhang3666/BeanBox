@@ -39,6 +39,9 @@ COPY scripts ./scripts
 CMD ["sh", "scripts/demo-init.sh"]
 
 FROM base AS runtime
+# D-094: runtime không cần npm (entrypoint chỉ gọi node và prisma từ node_modules); gỡ npm đi 1 lớp phụ thuộc
+# đi kèm image gốc (cross-spawn, tar, brace-expansion... của npm) khỏi bề mặt tấn công và khỏi kết quả Trivy.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 CHECKPOINT_DISABLE=1
 COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/dist ./dist
@@ -50,14 +53,9 @@ COPY --chown=node:node data ./data
 # Ảnh tĩnh phục vụ tại /uploads (ảnh seed trong uploads/seed). Volume named khởi tạo từ nội dung này,
 # nên thư mục phải thuộc user node để backend ghi được ảnh tải lên.
 COPY --chown=node:node uploads ./uploads
-# Entrypoint: kiểm env (thoát trước khi migrate nếu sai) -> migrate -> exec node (PID 1 nhận SIGTERM; kết hợp `init: true` ở compose). Không dùng npx/mạng.
-COPY --chmod=755 <<'SH' /usr/local/bin/docker-entrypoint.sh
-#!/bin/sh
-set -e
-node dist/checkEnv.js
-node_modules/.bin/prisma migrate deploy
-exec node dist/server.js
-SH
+# Entrypoint (docker-entrypoint.sh): kiểm env (thoát trước khi migrate nếu sai) -> migrate -> exec node (PID 1 nhận SIGTERM; kết hợp
+# `init: true` ở compose). Không dùng npx/mạng. Là tệp riêng thay vì heredoc để hadolint (D-092) phân tích được Dockerfile.
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \

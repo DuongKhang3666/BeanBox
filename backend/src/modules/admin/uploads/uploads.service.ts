@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { writeAudit } from '../../../lib/audit.js';
 import { AppError } from '../../../lib/errors.js';
 import { prisma } from '../../../lib/prisma.js';
@@ -20,6 +21,56 @@ export const invalidFile = () =>
   new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [
     { field: 'file', message: INVALID_FILE_MSG },
   ]);
+
+/**
+ * D-093: trần số điểm ảnh khi giải mã (chống bom giải nén: PNG/WebP vài trăm KB có thể bung thành
+ * hàng trăm MB). 40 MP đủ cho ảnh máy ảnh phổ thông; ảnh dưới 5 MB mà vượt 40 MP gần như chỉ là ảnh trống/bom.
+ */
+export const MAX_INPUT_PIXELS = 40_000_000;
+/** Cạnh dài tối đa của ảnh lưu (giảm dung lượng; cửa hàng không cần ảnh gốc lớn hơn). Không phóng to ảnh nhỏ. */
+export const MAX_EDGE_PX = 2560;
+const TOO_MANY_PIXELS_MSG = 'Ảnh có quá nhiều điểm ảnh (tối đa 40 megapixel)';
+
+const SHARP_FORMAT: Record<UploadType, string> = {
+  'image/jpeg': 'jpeg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+/**
+ * D-093: giải mã rồi MÃ HÓA LẠI ảnh, cùng định dạng. Kết quả không mang theo bất cứ byte nào của tệp gốc
+ * ngoài điểm ảnh: không EXIF/GPS/ICC/XMP/comment, không dữ liệu nối sau (polyglot ZIP/HTML/PHP).
+ * Lỗi giải mã hoặc định dạng thật lệch Content-Type -> 400 VALIDATION_ERROR (field file).
+ */
+export async function reencodeImage(buffer: Buffer, type: UploadType): Promise<Buffer> {
+  try {
+    // failOn mặc định 'warning': ảnh cụt/hỏng bị từ chối thay vì lưu bản vá lỗi.
+    const input = sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'warning' });
+    const meta = await input.metadata();
+    if (meta.format !== SHARP_FORMAT[type]) throw invalidFile();
+    // .rotate() không đối số: xoay theo EXIF Orientation rồi xóa thẻ này. Không gọi withMetadata/keepMetadata
+    // nên đầu ra không có metadata; sharp đổi ảnh có ICC sang sRGB trước khi bỏ profile nên màu không lệch.
+    const pipeline = input
+      .rotate()
+      .resize({ width: MAX_EDGE_PX, height: MAX_EDGE_PX, fit: 'inside', withoutEnlargement: true });
+    switch (type) {
+      case 'image/jpeg':
+        return await pipeline.jpeg({ quality: 85, mozjpeg: false }).toBuffer();
+      case 'image/png':
+        return await pipeline.png({ compressionLevel: 9 }).toBuffer();
+      case 'image/webp':
+        return await pipeline.webp({ quality: 85 }).toBuffer();
+    }
+  } catch (e) {
+    if (e instanceof AppError) throw e;
+    if (e instanceof Error && /pixel limit/i.test(e.message)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [
+        { field: 'file', message: TOO_MANY_PIXELS_MSG },
+      ]);
+    }
+    throw invalidFile();
+  }
+}
 
 export function isUploadType(t: string | undefined): t is UploadType {
   return t !== undefined && (UPLOAD_TYPES as readonly string[]).includes(t);
@@ -58,7 +109,9 @@ export interface UploadResult {
 }
 
 export async function saveUpload(args: SaveUploadArgs): Promise<UploadResult> {
-  const { buffer, contentType, actorId, ip } = args;
+  const { contentType, actorId, ip } = args;
+  // Không bao giờ ghi bản gốc: chỉ ghi bản đã mã hóa lại (D-093). Làm TRƯỚC khi tạo thư mục/tệp.
+  const buffer = await reencodeImage(args.buffer, contentType);
   const root = path.resolve(args.uploadsDir);
   const now = new Date();
   const yyyy = String(now.getUTCFullYear());

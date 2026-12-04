@@ -1,0 +1,12 @@
+# Ngoại lệ cho `trivy config` (D-092), mỗi mục một lý do. Chặn CI ở HIGH/CRITICAL; thấp hơn chỉ báo cáo.
+# Lưu ý: Trivy KHÔNG đọc docker-compose (không có scanner compose), nên siết container ở compose được kiểm
+# bằng .docker-lint/check-compose-hardening.mjs thay vì Trivy.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - deploy/backup/Dockerfile
+    statement: >-
+      Service backup chạy root trong container có chủ đích: nó ghi vào ./backups (bind mount do Docker tạo, thuộc
+      root) mà KHÔNG được cấp DAC_OVERRIDE. Compose bỏ toàn bộ capability (cap_drop ALL), no-new-privileges và
+      read_only, nên root ở đây không có đặc quyền nào của root. Chạy uid thường buộc người vận hành chown thư mục
+      sao lưu; đã cân nhắc và chọn cách trên (D-092).

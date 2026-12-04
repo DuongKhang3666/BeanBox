@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { jsonRes, makeUser } from "@/features/account/testing";
+import { errRes, jsonRes, makeUser } from "@/features/account/testing";
 import { tokenStore } from "@/lib/api/client";
 import type { AuditLogItem } from "@/types/admin";
 import { AdminAuditLog } from "./AdminAuditLog";
@@ -143,5 +143,88 @@ describe("AdminAuditLog", () => {
     // HTML không được diễn giải.
     expect(within(dialog).getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
     expect(dialog.querySelector("img")).toBeNull();
+  });
+
+  it("D-089: sự kiện xác thực có nhãn tiếng Việt, link tới tài khoản, diff không lộ dữ liệu nhạy cảm", async () => {
+    const auth: AuditLogItem[] = [
+      {
+        id: "x1",
+        action: "auth.login.failed",
+        entity: "User",
+        entityId: "cku9",
+        diff: { failedLoginCount: [2, 3] },
+        ip: "203.0.113.7",
+        createdAt: "2026-12-04T03:00:00.000Z",
+        actor: { id: "cku9", fullName: "Lê Khách", email: "k@beanbox.local", role: "CUSTOMER" },
+      },
+      {
+        id: "x2",
+        action: "auth.refresh.reuse_detected",
+        entity: "User",
+        entityId: "cku9",
+        diff: { familyId: [null, "fam-1"], reason: [null, "reuse"], revokedTokens: [null, 1] },
+        ip: null,
+        createdAt: "2026-12-04T02:00:00.000Z",
+        actor: null,
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonRes(200, { data: auth, meta: { ...META, total: 2 } })),
+    );
+    render(<AdminAuditLog />);
+    await screen.findAllByText("Lê Khách");
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Đăng nhập sai mật khẩu")).toBeInTheDocument();
+    expect(within(table).getByText("auth.login.failed")).toBeInTheDocument();
+    expect(
+      within(table).getByText("Phát hiện dùng lại phiên đã đổi (đã thu hồi phiên)"),
+    ).toBeInTheDocument();
+    expect(within(table).getAllByRole("link", { name: "cku9" })[0]).toHaveAttribute(
+      "href",
+      "/admin/nguoi-dung/cku9",
+    );
+    expect(within(table).getAllByText("Tài khoản").length).toBeGreaterThan(0);
+  });
+
+  it("D-089: nhóm 'Xác thực' lọc theo actionPrefix auth.", async () => {
+    search = "actionPrefix=auth.";
+    const mock = stub();
+    render(<AdminAuditLog />);
+    await screen.findAllByText("Trần Nhân Viên");
+    const qs = new URL((mock.mock.calls as unknown as [string][])[0]![0], "http://x").searchParams;
+    expect(qs.get("actionPrefix")).toBe("auth.");
+    expect(screen.getByLabelText("Nhóm hành động")).toHaveValue("auth.");
+    await userEvent.selectOptions(screen.getByLabelText("Nhóm hành động"), "");
+    expect(replace).toHaveBeenLastCalledWith("/admin/nhat-ky");
+  });
+
+  it("trạng thái: đang tải, rỗng (có bộ lọc), lỗi có nút thử lại", async () => {
+    search = "actionPrefix=auth.";
+    let resolve!: (r: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((r) => (resolve = r))),
+    );
+    const { unmount } = render(<AdminAuditLog />);
+    expect(screen.getByRole("status", { name: "Đang tải nhật ký" })).toBeInTheDocument();
+    resolve(jsonRes(200, { data: [], meta: { ...META, total: 0, totalPages: 0 } }));
+    expect(await screen.findByText("Chưa có thao tác nào")).toBeInTheDocument();
+    expect(screen.getByText("Không có thao tác nào khớp bộ lọc hiện tại.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Xóa bộ lọc" })).toHaveAttribute(
+      "href",
+      "/admin/nhat-ky",
+    );
+    unmount();
+
+    const failing = vi
+      .fn()
+      .mockResolvedValueOnce(errRes(500, "INTERNAL_ERROR", "Lỗi máy chủ"))
+      .mockResolvedValue(jsonRes(200, { data: ITEMS, meta: META }));
+    vi.stubGlobal("fetch", failing);
+    render(<AdminAuditLog />);
+    expect(await screen.findByText("Không tải được nhật ký")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /thử lại/i }));
+    await screen.findAllByText("Trần Nhân Viên");
   });
 });

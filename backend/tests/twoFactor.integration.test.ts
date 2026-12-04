@@ -188,10 +188,14 @@ describe('setup / enable', () => {
     expect(row.twoFactorPendingAt).toBeNull();
     const stored = await prisma.twoFactorBackupCode.findMany({ where: { userId: a.id } });
     expect(stored).toHaveLength(10);
-    const hashes = new Set(stored.map((s) => s.codeHash));
+    // D-091 (PH-03): HMAC có muối, tiền tố phiên bản; không còn SHA-256 trần của mã
+    for (const row of stored) expect(row.codeHash).toMatch(/^bc1\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(new Set(stored.map((s) => s.codeHash)).size).toBe(10);
     for (const c of backupCodes) {
-      expect(hashes.has(sha256Hex(c.replace('-', '')))).toBe(true);
+      const plain = c.replace('-', '');
+      expect(stored.some((s) => s.codeHash === sha256Hex(plain))).toBe(false);
       expect(JSON.stringify(stored)).not.toContain(c);
+      expect(JSON.stringify(stored)).not.toContain(plain);
     }
     expect(secret).toHaveLength(20);
 
@@ -274,6 +278,30 @@ describe('thiếu / sai TOTP_ENCRYPTION_KEY', () => {
 });
 
 describe('đăng nhập 2 bước', () => {
+  it('D-089: mã bước 2 sai ghi auth.2fa.failed (có ip, không chứa mã); thành công của STAFF ghi auth.login.succeeded method=totp', async () => {
+    const a = await mk('aud2fa');
+    const { secret } = await enable2fa(a);
+    const token = await step1(a);
+    const bad = wrongCode(secret);
+    expect((await step2(token, { code: bad })).status).toBe(401);
+    const failed = await prisma.auditLog.findMany({
+      where: { entityId: a.id, action: 'auth.2fa.failed' },
+    });
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.actorId).toBe(a.id);
+    expect(failed[0]!.ip).toBeTruthy();
+    expect(failed[0]!.diff).toEqual({ failedLoginCount: [expect.any(Number), expect.any(Number)] });
+    expect(JSON.stringify(failed)).not.toContain(bad);
+    expect(JSON.stringify(failed)).not.toContain(a.email);
+    await freeStep(a.id);
+    expect((await step2(token, { code: code(secret) })).status).toBe(200);
+    const ok = await prisma.auditLog.findMany({
+      where: { entityId: a.id, action: 'auth.login.succeeded' },
+    });
+    expect(ok).toHaveLength(1);
+    expect(ok[0]!.diff).toEqual({ method: [null, 'totp'] });
+  });
+
   it('bước 1: 200 chỉ có challenge; không cookie, không access token; DB chỉ giữ băm', async () => {
     const a = await mk('s1');
     await enable2fa(a);
@@ -371,6 +399,51 @@ describe('đăng nhập 2 bước', () => {
     });
     expect(audit).toHaveLength(2);
     expect(JSON.stringify(audit)).not.toContain(mine);
+  });
+
+  it('mã dự phòng cũ (SHA-256 trần, D-063) vẫn dùng được đúng một lần; mã mới và cũ cùng tồn tại', async () => {
+    const a = await mk('legacy');
+    const { backupCodes } = await enable2fa(a);
+    const rows = await prisma.twoFactorBackupCode.findMany({
+      where: { userId: a.id },
+      orderBy: { id: 'asc' },
+    });
+    // Hạ mã đầu tiên về dạng cũ (như dữ liệu tạo trước D-091): chỉ biết mã rõ của dòng nào qua việc ghi lại.
+    const legacyPlain = 'ABCDEFGHJK';
+    await prisma.twoFactorBackupCode.update({
+      where: { id: rows[0]!.id },
+      data: { codeHash: sha256Hex(legacyPlain) },
+    });
+    const first = await step2(await step1(a), { backupCode: 'abcde-fghjk' });
+    expect(first.status).toBe(200);
+    const again = await step2(await step1(a), { backupCode: legacyPlain });
+    expect(again.status).toBe(401);
+    expect(errCode(again)).toBe('TWO_FACTOR_INVALID');
+    // mã dạng mới của chính user vẫn còn dùng được (chọn mã thứ 3 của danh sách trả về)
+    const fresh = await step2(await step1(a), { backupCode: backupCodes[2]! });
+    expect(fresh.status).toBe(200);
+    expect(JSON.stringify(first.body) + JSON.stringify(fresh.body)).not.toMatch(/bc1\$|codeHash/);
+  });
+
+  it('mã dự phòng đã dùng không dùng lại; hash không lộ trong bất kỳ response nào', async () => {
+    const a = await mk('nohashleak');
+    const { backupCodes } = await enable2fa(a);
+    const all: string[] = [];
+    const ok = await step2(await step1(a), { backupCode: backupCodes[0]! });
+    all.push(JSON.stringify(ok.body));
+    const dup = await step2(await step1(a), { backupCode: backupCodes[0]! });
+    expect(dup.status).toBe(401);
+    all.push(JSON.stringify(dup.body));
+    all.push(JSON.stringify((await meOf(a.token)).body));
+    const regen = await post('/me/2fa/backup-codes', a.token, {
+      password: PW,
+      code: backupCodes[1]!,
+    });
+    expect(regen.status).toBe(200);
+    all.push(JSON.stringify({ ...regen.body, data: { count: dataOf(regen).backupCodes.length } }));
+    for (const body of all) expect(body).not.toMatch(/bc1\$|codeHash|[0-9a-f]{64}/);
+    // sau khi tạo lại: mã cũ vô hiệu
+    expect((await step2(await step1(a), { backupCode: backupCodes[2]! })).status).toBe(401);
   });
 
   it('phải gửi đúng một trong code / backupCode; token thiếu/sai', async () => {

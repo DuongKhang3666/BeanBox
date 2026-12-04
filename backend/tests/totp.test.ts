@@ -2,11 +2,16 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   BACKUP_CODE_ALPHABET,
+  deriveBackupCodeKey,
+  findMatchingBackupCode,
   generateBackupCode,
   generateBackupCodes,
   hashBackupCode,
+  isLegacyBackupHash,
   normalizeBackupCode,
+  verifyBackupCode,
 } from '../src/lib/backupCodes.js';
+import { sha256Hex } from '../src/lib/tokens.js';
 import { decryptSecret, encryptSecret } from '../src/lib/secretBox.js';
 import {
   base32Decode,
@@ -224,9 +229,49 @@ describe('mã dự phòng', () => {
     expect(normalizeBackupCode('')).toBeNull();
   });
 
-  it('băm SHA-256 hex cố định trên mã đã chuẩn hóa', () => {
-    expect(hashBackupCode('ABCDEFGHJK')).toMatch(/^[0-9a-f]{64}$/);
-    expect(hashBackupCode('ABCDEFGHJK')).toBe(hashBackupCode(normalizeBackupCode('abcde-fghjk')!));
-    expect(hashBackupCode('ABCDEFGHJK')).not.toBe(hashBackupCode('ABCDEFGHJM'));
+  it('băm HMAC có tiền tố phiên bản và muối riêng từng lần; kiểm khớp đúng/sai', () => {
+    const key = Buffer.alloc(32, 7);
+    const h1 = hashBackupCode('ABCDEFGHJK', key);
+    const h2 = hashBackupCode('ABCDEFGHJK', key);
+    expect(h1).toMatch(/^bc1\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(h1).not.toBe(h2); // muối khác nhau
+    expect(verifyBackupCode('ABCDEFGHJK', h1, key)).toBe(true);
+    expect(verifyBackupCode('ABCDEFGHJK', h2, key)).toBe(true);
+    expect(verifyBackupCode(normalizeBackupCode('abcde-fghjk')!, h1, key)).toBe(true);
+    expect(verifyBackupCode('ABCDEFGHJM', h1, key)).toBe(false);
+    expect(verifyBackupCode('ABCDEFGHJK', h1, Buffer.alloc(32, 8))).toBe(false); // khóa khác
+  });
+
+  it('khóa HKDF xác định, tách khỏi khóa chủ', () => {
+    const master = Buffer.alloc(32, 7);
+    expect(deriveBackupCodeKey(master)).toEqual(deriveBackupCodeKey(master));
+    expect(deriveBackupCodeKey(master)).toHaveLength(32);
+    expect(deriveBackupCodeKey(master).equals(master)).toBe(false);
+  });
+
+  it('mã cũ SHA-256 (legacy) vẫn kiểm được; chuỗi lạ không khớp', () => {
+    const key = Buffer.alloc(32, 7);
+    const legacy = sha256Hex('ABCDEFGHJK');
+    expect(isLegacyBackupHash(legacy)).toBe(true);
+    expect(isLegacyBackupHash(hashBackupCode('ABCDEFGHJK', key))).toBe(false);
+    expect(verifyBackupCode('ABCDEFGHJK', legacy, key)).toBe(true);
+    expect(verifyBackupCode('ABCDEFGHJM', legacy, key)).toBe(false);
+    expect(verifyBackupCode('ABCDEFGHJK', 'rac', key)).toBe(false);
+    const short = 'bc1$' + '0'.repeat(32) + '$' + '0'.repeat(63);
+    expect(verifyBackupCode('ABCDEFGHJK', short, key)).toBe(false);
+  });
+
+  it('findMatchingBackupCode: trả id dòng khớp (cả mới lẫn cũ), null nếu không có', () => {
+    const key = Buffer.alloc(32, 7);
+    const rows = [
+      { id: 'a', codeHash: hashBackupCode('AAAAAAAAAA', key) },
+      { id: 'b', codeHash: sha256Hex('BBBBBBBBBB') },
+      { id: 'c', codeHash: hashBackupCode('CCCCCCCCCC', key) },
+    ];
+    expect(findMatchingBackupCode('AAAAAAAAAA', rows, key)).toBe('a');
+    expect(findMatchingBackupCode('BBBBBBBBBB', rows, key)).toBe('b');
+    expect(findMatchingBackupCode('CCCCCCCCCC', rows, key)).toBe('c');
+    expect(findMatchingBackupCode('DDDDDDDDDD', rows, key)).toBeNull();
+    expect(findMatchingBackupCode('AAAAAAAAAA', [], key)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ export const AUDIT_GROUPS: { prefix: string; label: string }[] = [
   { prefix: "payment.", label: "Thanh toán" },
   { prefix: "review.", label: "Đánh giá" },
   { prefix: "analytics.", label: "Phân tích kinh doanh" },
+  { prefix: "auth.", label: "Xác thực (đăng nhập, mật khẩu, phiên)" },
 ];
 
 /** Gợi ý cho ô lọc đối tượng (tên entity do server ghi; vẫn cho nhập tự do). */
@@ -28,6 +29,7 @@ export const AUDIT_ENTITY_SUGGESTIONS = [
   "Coupon",
   "Review",
   "Payment",
+  "User",
   "analytics",
 ];
 

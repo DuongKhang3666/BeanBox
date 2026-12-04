@@ -13,6 +13,8 @@ ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+# DL4006 bỏ qua: chỉ có một ống `echo | sha256sum -c -`; sha256sum -c vẫn làm build fail nếu checksum sai.
+# hadolint ignore=DL4006
 RUN set -eu; \
     case "${TARGETARCH:-}" in \
       amd64) ARCH=amd64; SHA="$RCLONE_SHA256_AMD64" ;; \

@@ -38,6 +38,7 @@ export function createTurnstileVerifier(
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ secret, response: token }).toString(),
         signal: AbortSignal.timeout(TIMEOUT_MS),
+        redirect: 'error', // D-091 (PH-04): không theo redirect (V15.3.2)
       });
       if (!res.ok) {
         logger.warn({ status: res.status }, 'Turnstile siteverify trả HTTP không thành công');

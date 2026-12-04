@@ -54,6 +54,37 @@ describe("ChangePasswordForm", () => {
     expect(screen.getByLabelText("Mật khẩu mới")).not.toHaveAttribute("aria-invalid");
   });
 
+  it("D-090: mật khẩu mới chỉ gồm chữ không bị client chặn (không còn quy tắc thành phần)", async () => {
+    const fetchMock = vi.fn(async () => jsonRes(204));
+    vi.stubGlobal("fetch", fetchMock);
+    const u = userEvent.setup();
+    render(<ChangePasswordForm />);
+    await fill(u, "Matkhau123", "chimotcumtudai", "chimotcumtudai");
+    await screen.findByRole("status");
+    expect(bodyOf(fetchMock, 0)).toEqual({
+      currentPassword: "Matkhau123",
+      newPassword: "chimotcumtudai",
+    });
+  });
+
+  it("D-090: server từ chối mật khẩu phổ biến -> lỗi hiện ở đúng ô Mật khẩu mới", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        errRes(400, "VALIDATION_ERROR", "Dữ liệu không hợp lệ", [
+          { field: "newPassword", message: "Mật khẩu này quá phổ biến, hãy chọn mật khẩu khác" },
+        ]),
+      ),
+    );
+    const u = userEvent.setup();
+    render(<ChangePasswordForm />);
+    await fill(u, "Matkhau123", "password1234", "password1234");
+    const next = screen.getByLabelText("Mật khẩu mới");
+    await waitFor(() => expect(next).toHaveAttribute("aria-invalid", "true"));
+    expect(next).toHaveAccessibleDescription(/Mật khẩu này quá phổ biến, hãy chọn mật khẩu khác/);
+    expect(screen.getByLabelText("Mật khẩu hiện tại")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("429 hiện thông báo thử lại sau N giây", async () => {
     vi.stubGlobal(
       "fetch",

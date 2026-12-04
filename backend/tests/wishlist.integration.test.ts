@@ -154,7 +154,8 @@ describe('thêm / xóa', () => {
     expect((await call('delete', `/me/wishlist/${p}`, alice.who)).status).toBe(204);
     expect((await call('delete', '/me/wishlist/khongtontai', alice.who)).status).toBe(204);
     expect((await call('delete', `/me/wishlist/${'a'.repeat(80)}`, alice.who)).status).toBe(204);
-    expect((await call('delete', '/me/wishlist/a%00b', alice.who)).status).toBe(204);
+    // D-095: NUL trong đường dẫn bị middleware rejectNul từ chối sớm (400), không còn tới handler
+    expect((await call('delete', '/me/wishlist/a%00b', alice.who)).status).toBe(400);
     // bob vẫn còn
     expect(await ids(bob.who)).toEqual([p]);
     await prisma.wishlist.deleteMany({ where: { userId: bob.id } });

@@ -6,6 +6,7 @@ import { cancelOrderTx, failPendingPaymentsTx } from '../modules/orders/orders.c
 import { notifyOrderStatusChange } from '../modules/orders/orders.statusEmails.js';
 import { expireStripeSessionsBestEffort } from '../modules/payments/payments.expire.js';
 import type { StripeHttp } from '../modules/payments/stripe.js';
+import { runAuthAuditCleanupOnce } from './authAuditCleanup.js';
 import { runSaleRefreshOnce } from './saleRefresh.js';
 
 /**
@@ -26,6 +27,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const INTERVAL_MS = 60 * 60 * 1000;
 const FIRST_RUN_DELAY_MS = 30_000;
 const SALE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+const AUTH_AUDIT_INTERVAL_MS = DAY_MS;
+const AUTH_AUDIT_FIRST_RUN_DELAY_MS = 90_000;
 
 export type CleanupResult =
   | { skipped: true }
@@ -370,6 +373,14 @@ async function safeRunSaleRefresh(): Promise<void> {
   }
 }
 
+async function safeRunAuthAuditCleanup(): Promise<void> {
+  try {
+    await runAuthAuditCleanupOnce();
+  } catch (err) {
+    logger.error({ err }, 'Job dọn audit xác thực thất bại');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Lịch chạy và tắt êm (D-079)
 
@@ -386,7 +397,8 @@ function track(fn: () => Promise<void>): void {
 
 /**
  * Dọn dẹp: 1 lần sau ~30 giây, rồi mỗi 60 phút; hết hạn thanh toán: mỗi 60 giây;
- * làm mới giá theo mốc sale (D-080): 1 lần lúc khởi động rồi mỗi 10 phút.
+ * làm mới giá theo mốc sale (D-080): 1 lần lúc khởi động rồi mỗi 10 phút;
+ * dọn audit xác thực quá hạn lưu (D-089): sau ~90 giây rồi mỗi 24 giờ.
  * Không giữ process sống (unref). Dừng bằng `stopBackgroundJobs()`.
  */
 export function startBackgroundJobs(): void {
@@ -396,7 +408,13 @@ export function startBackgroundJobs(): void {
   const expire = setInterval(() => track(safeRunExpire), EXPIRE_INTERVAL_MS);
   const saleFirst = setTimeout(() => track(safeRunSaleRefresh), 0);
   const sale = setInterval(() => track(safeRunSaleRefresh), SALE_REFRESH_INTERVAL_MS);
-  timers = [first, cleanup, expire, saleFirst, sale];
+  // D-089: dọn audit xác thực cũ: 1 lần sau ~90 giây, rồi mỗi 24 giờ.
+  const authAuditFirst = setTimeout(
+    () => track(safeRunAuthAuditCleanup),
+    AUTH_AUDIT_FIRST_RUN_DELAY_MS,
+  );
+  const authAudit = setInterval(() => track(safeRunAuthAuditCleanup), AUTH_AUDIT_INTERVAL_MS);
+  timers = [first, cleanup, expire, saleFirst, sale, authAuditFirst, authAudit];
   for (const t of timers) t.unref();
   logger.info(`Đã bật job nền (JOBS_ENABLED=${String(env.JOBS_ENABLED)})`);
 }

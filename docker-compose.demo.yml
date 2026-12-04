@@ -7,15 +7,30 @@
 # init và backend đều từ chối chạy nếu NODE_ENV=production.
 name: beanbox-demo
 
+# D-092: siết container. Mọi service chạy: bỏ toàn bộ capability, cấm leo quyền (setuid/file caps), rootfs chỉ đọc.
+# Chỗ cần ghi (tmpfs cho /tmp, volume uploads) khai báo riêng từng service. Không service nào cần cap_add.
+# Gỡ lỗi khi container "Read-only file system": docs/deployment.md mục "Siết container".
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  read_only: true
+
 x-demo-secrets: &demo-secrets
   JWT_ACCESS_SECRET: demo-only-jwt-access-secret-0123456789abcdef
   INTERNAL_API_SECRET: demo-only-internal-api-secret-0123456789abcd
 
 services:
   db:
+    <<: *hardened
     image: postgres:17
     restart: unless-stopped
     init: true
+    # D-092: chạy thẳng bằng user postgres (uid 999), không qua root + gosu, nên KHÔNG cần CHOWN/SETUID/SETGID/
+    # DAC_OVERRIDE/FOWNER. Volume pgdata khởi tạo từ thư mục trong image (đã thuộc postgres). Ghi chỉ ở pgdata + tmpfs.
+    user: postgres
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/run/postgresql:size=4m,mode=1777
     # /dev/shm mặc định 64MB không đủ cho truy vấn phân tích song song (D-054)
     shm_size: 256mb
     environment:
@@ -32,17 +47,26 @@ services:
       retries: 20
 
   mailpit:
+    <<: *hardened
     image: axllent/mailpit:latest
     restart: unless-stopped
+    # D-092: mailpit nghe cổng cao (1025/8025), không cần root. Kho thư nằm trong bộ nhớ/tmp; mất khi tạo lại container.
+    user: '65534:65534'
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     ports:
       - '127.0.0.1:8026:8025' # Web UI xem email đặt hàng/hủy; SMTP chỉ trong mạng nội bộ
 
   # Chạy một lần: migrate -> seed -> sinh đơn demo (nếu chưa có). Thoát 0 thì backend mới khởi động.
   init:
+    <<: *hardened
     build:
       context: ./backend
       target: demo-tools
     restart: 'no'
+    # tsx ghi cache biên dịch vào os.tmpdir()
+    tmpfs:
+      - /tmp:size=128m,mode=1777
     depends_on:
       db:
         condition: service_healthy
@@ -54,11 +78,17 @@ services:
       SEED_CUSTOMER_PASSWORD: Demo-only-Customer-2026
 
   backend:
+    <<: *hardened
     build:
       context: ./backend
       target: runtime
     restart: unless-stopped
     init: true
+    # Ghi chỉ ở: /app/uploads (volume, ảnh admin tải lên) và /tmp (tmpfs, libvips/sharp khi xử lý ảnh lớn).
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    volumes:
+      - uploads:/app/uploads
     # D-079: SHUTDOWN_TIMEOUT_MS (mặc định 25s) < stop_grace_period; mặc định Docker chỉ 10s sẽ SIGKILL giữa chừng.
     stop_grace_period: 30s
     depends_on:
@@ -101,12 +131,19 @@ services:
       start_period: 10s
 
   frontend:
+    <<: *hardened
     build:
       context: ./frontend
       args:
         API_INTERNAL_URL: http://backend:4000
         NEXT_PUBLIC_SITE_URL: http://localhost:3300
     restart: unless-stopped
+    # Next standalone ghi: cache ảnh tối ưu + fetch cache vào /app/.next/cache, ISR/prerender vào /app/.next/server/route-cache
+    # (đo bằng `docker diff` trên container không read_only). Chỉ là cache, mất khi tạo lại container.
+    tmpfs:
+      - /app/.next/cache:size=128m,mode=1777
+      - /app/.next/server/route-cache:size=32m,mode=1777
+      - /tmp:size=32m,mode=1777
     depends_on:
       backend:
         condition: service_healthy
@@ -118,3 +155,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

@@ -32,6 +32,14 @@ export function ttlToSeconds(ttl: string): number {
   return m[2] === 's' ? n : m[2] === 'm' ? n * 60 : n * 3600;
 }
 
+/** "30d" -> mili giây (m phút, h giờ, d ngày). */
+export function sessionTtlToMs(ttl: string): number {
+  const m = /^(\d+)([mhd])$/.exec(ttl);
+  if (!m) throw new Error('SESSION_ABSOLUTE_TTL không hợp lệ');
+  const unit = m[2] === 'm' ? 60_000 : m[2] === 'h' ? 3_600_000 : 86_400_000;
+  return Number(m[1]) * unit;
+}
+
 /** Tiền tố byte của khóa TOTP mẫu dev (`.env.example`); production từ chối khóa bắt đầu bằng chuỗi này. */
 export const TOTP_DEV_KEY_PREFIX = 'beanbox-dev-';
 
@@ -108,6 +116,18 @@ const schema = z
       .regex(/^\d+[smh]$/, 'ACCESS_TOKEN_TTL phải có dạng số + s|m|h, ví dụ 15m')
       .default('15m'),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+    // D-091 (PH-02): trần tuyệt đối của một chuỗi refresh token (family), tính từ lúc đăng nhập.
+    SESSION_ABSOLUTE_TTL: z
+      .string()
+      .regex(/^[1-9]\d*[mhd]$/, 'SESSION_ABSOLUTE_TTL phải có dạng số + m|h|d, ví dụ 30d')
+      .default('30d'),
+    // D-089: số ngày giữ sự kiện xác thực (action `auth.*`) trong AuditLog; 0 = không xóa.
+    AUTH_AUDIT_RETENTION_DAYS: z.coerce
+      .number()
+      .int('AUTH_AUDIT_RETENTION_DAYS phải là số nguyên từ 0 đến 3650')
+      .min(0, 'AUTH_AUDIT_RETENTION_DAYS phải là số nguyên từ 0 đến 3650')
+      .max(3650, 'AUTH_AUDIT_RETENTION_DAYS phải là số nguyên từ 0 đến 3650')
+      .default(90),
     JOBS_ENABLED: z.enum(['true', 'false']).optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
     SMTP_HOST: z.string().default('localhost'),
@@ -351,6 +371,8 @@ const schema = z
       /** Đã tính: mặc định true khi production. */
       COOKIE_SECURE: COOKIE_SECURE ? COOKIE_SECURE === 'true' : v.NODE_ENV === 'production',
       accessTokenTtlSec: ttlToSeconds(v.ACCESS_TOKEN_TTL),
+      /** SESSION_ABSOLUTE_TTL đã đổi ra mili giây. */
+      sessionAbsoluteTtlMs: sessionTtlToMs(v.SESSION_ABSOLUTE_TTL),
     }),
   );
 

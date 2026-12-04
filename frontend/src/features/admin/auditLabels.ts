@@ -3,6 +3,7 @@ import type { AuditLogItem } from "@/types/admin";
 import { COUPONS_BASE } from "./couponFilters";
 import { ADMIN_ORDERS_BASE } from "./orderFilters";
 import { PRODUCTS_BASE } from "./productFilters";
+import { USERS_BASE } from "./userFilters";
 
 /** Nhãn action đã biết (§12.0, §13, §14). Action lạ hiện nguyên. */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
@@ -41,6 +42,14 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "user.2fa.backup_regenerate": "Tạo lại mã dự phòng 2FA",
   "user.2fa.backup_used": "Dùng mã dự phòng 2FA",
   "user.2fa.reset": "Đặt lại xác thực 2 lớp",
+  // D-089: sự kiện xác thực. Người thao tác = tài khoản mà sự kiện nói tới.
+  "auth.login.failed": "Đăng nhập sai mật khẩu",
+  "auth.account.locked": "Tài khoản bị khóa tạm do nhập sai nhiều lần",
+  "auth.login.succeeded": "Đăng nhập thành công (nhân viên/quản trị)",
+  "auth.password.reset": "Đặt lại mật khẩu qua email",
+  "auth.password.changed": "Đổi mật khẩu",
+  "auth.refresh.reuse_detected": "Phát hiện dùng lại phiên đã đổi (đã thu hồi phiên)",
+  "auth.2fa.failed": "Nhập sai mã xác thực 2 lớp khi đăng nhập",
 };
 
 export const auditActionLabel = (action: string) => AUDIT_ACTION_LABEL[action] ?? action;
@@ -55,6 +64,7 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   Coupon: "Mã giảm giá",
   Review: "Đánh giá",
   Payment: "Thanh toán",
+  User: "Tài khoản",
   analytics: "Phân tích kinh doanh",
 };
 
@@ -85,6 +95,8 @@ export function auditEntityHref(item: Pick<AuditLogItem, "entity" | "entityId" |
       return id ? `${PRODUCTS_BASE}/${encodeURIComponent(id)}` : null;
     case "Coupon":
       return id ? `${COUPONS_BASE}/${encodeURIComponent(id)}` : null;
+    case "User":
+      return id ? `${USERS_BASE}/${encodeURIComponent(id)}` : null;
     case "Category":
       return "/admin/danh-muc";
     case "Brand":

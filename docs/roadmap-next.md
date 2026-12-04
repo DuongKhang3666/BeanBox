@@ -4,9 +4,9 @@
 - HEAD: 6fd1313
 - Phạm vi rà soát: bảo mật, hiệu năng backend/DB, frontend UX/SEO/a11y, vận hành/CI/deploy, test, tài liệu, tính năng TMĐT.
 
-## Trạng thái: roadmap ĐÓNG (2026-11-23); dự án mở lại cho Đợt 6 – Bảo mật (2026-12-03)
+## Trạng thái: roadmap ĐÓNG (2026-11-23); Đợt 6 – Bảo mật đã xong (2026-12-04), dự án hoàn thiện và chỉ bảo trì
 
-Roadmap R-01..R-24 đã đóng sau Đợt 5 và không mở thêm tính năng. Từ 2026-12-03 dự án được mở lại riêng cho Đợt 6 – Bảo mật theo [D-085](decisions.md#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật); bước 1 (tài liệu) xong ở [security.md](security.md), bước 2 và 3 chưa làm. Khi Đợt 6 xong, dự án trở lại chỉ bảo trì. Mỗi mục R-01..R-24 có dòng "Trạng thái cuối" ngay dưới tiêu đề; các dòng "Trạng thái" cũ bên dưới giữ nguyên làm lịch sử. Phần (b) R-25..R-37 giữ "Ngoài phạm vi".
+Roadmap R-01..R-24 đã đóng sau Đợt 5 và không mở thêm tính năng. Từ 2026-12-03 dự án được mở lại riêng cho Đợt 6 – Bảo mật theo [D-085](decisions.md#d-085-mở-lại-dự-án-cho-đợt-6--bảo-mật) và **đã hoàn tất ngày 2026-12-04** (D-086..D-096; kết quả ở [security.md](security.md)). Dự án trở lại hoàn thiện, chỉ bảo trì (Dependabot). Mỗi mục R-01..R-24 có dòng "Trạng thái cuối" ngay dưới tiêu đề; các dòng "Trạng thái" cũ bên dưới giữ nguyên làm lịch sử. Phần (b) R-25..R-37 giữ "Ngoài phạm vi".
 
 Tóm tắt theo đợt:
 
@@ -15,6 +15,7 @@ Tóm tắt theo đợt:
 - **Đợt 3:** ghim SHA, Trivy, demo một lệnh, `REQUIRE_ADMIN_2FA` (D-066, D-067, D-069, D-070).
 - **Đợt 4:** R-21 (D-071..D-073), R-13 và tách file (D-074), R-09, R-05, "Mua lại" (D-075..D-077), R-23 một phần (D-078).
 - **Đợt 5:** R-16 phần `server.ts` (D-079), R-17 (D-080), R-18 một phần (D-081), R-24a (D-082), R-14 rút gọn (D-083).
+- **Đợt 6 (bảo mật, không thuộc R-xx):** threat model và ASVS 5.0 (D-085); test phân quyền, Semgrep, ZAP (D-086..D-088); audit xác thực, mật khẩu, phiên, container, ảnh (D-089..D-093); chuỗi cung ứng, fuzz, vòng đời khóa (D-094..D-096). Đã đóng.
 
 KHÔNG LÀM (chủ dự án chốt khi đóng roadmap):
 

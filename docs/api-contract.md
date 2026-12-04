@@ -1,6 +1,9 @@
 # BeanBox – API Contract
 
-> Phiên bản 0.29 · 2026-11-23 · **Nguồn sự thật cho FE và BE.** Đổi contract phải sửa file này trước và nêu trong báo cáo.
+> Phiên bản 0.32 · 2026-12-04 · **Nguồn sự thật cho FE và BE.** Đổi contract phải sửa file này trước và nêu trong báo cáo.
+> Thay đổi 0.32 (D-095; Đợt 6 bước 3 lát 3c): §1 và §2 `VALIDATION_ERROR` mở rộng, KHÔNG đổi schema: (1) ký tự NUL (U+0000) ở đường dẫn (`%00`), query hoặc body JSON (khóa hay giá trị) -> 400 `VALIDATION_ERROR` với `details[0] = { field, message: "Không được chứa ký tự NUL" }` (`field` là `path`, `query.<tên>` hoặc đường dẫn trong body như `items.0.note`); trước đây có thể là 500. (2) tham số đường dẫn mã hóa `%` sai (ví dụ `/products/%E0%A4%A`) -> 400 `VALIDATION_ERROR` ("Đường dẫn không hợp lệ"), trước đây 500. (3) Hệ quả: `DELETE /me/wishlist/:productId` với id chứa `%00` trả 400 thay vì 204. Mọi 4xx của API đều là JSON `{ error: { code, message, details? } }`, không bao giờ 5xx với đầu vào dị dạng (kiểm bằng fuzz API, `docs/testing.md`).
+> Thay đổi 0.31 (D-093; Đợt 6 bước 3 lát 3b): §12.4 `POST /admin/uploads` MÃ HÓA LẠI ảnh bằng sharp trước khi lưu: giải mã (từ chối nếu hỏng/cụt), định dạng thật phải khớp `Content-Type`, xoay theo EXIF Orientation, bỏ toàn bộ metadata (EXIF/GPS/ICC/XMP/comment) và mọi dữ liệu nối sau ảnh, thu nhỏ cạnh dài về tối đa 2560 px (không phóng to), mã hóa cùng định dạng (JPEG/WebP quality 85, PNG không mất dữ liệu). Giới hạn đầu vào vẫn 5 MB và thêm trần 40 megapixel. `size` trong response là kích thước tệp ĐÃ lưu (có thể nhỏ hơn đầu vào). Lỗi mới: ảnh vượt 40 MP -> 400 `VALIDATION_ERROR` (field `file`, thông báo "Ảnh có quá nhiều điểm ảnh (tối đa 40 megapixel)"); ảnh giải mã không được hoặc định dạng thật lệch `Content-Type` -> 400 như lỗi file cũ. Không đổi URL, shape response, mã lỗi hay audit; không cần migration.
+> Thay đổi 0.30 (D-089, D-090, D-091; Đợt 6 bước 3 lát 3a): (1) §5 chính sách mật khẩu mới theo ASVS 5.0: 8–128 ký tự, KHÔNG còn quy tắc chữ + số; mật khẩu nằm trong danh sách phổ biến hoặc trùng email (đầy đủ hoặc phần trước `@`) -> 400 `VALIDATION_ERROR` với `details: [{ field, message }]` ở field mật khẩu (`password` ở §5.1, `newPassword` ở §5.6 và §5.8); chỉ áp khi đặt mật khẩu mới, đăng nhập (§5.2) không kiểm nên tài khoản cũ không bị ảnh hưởng. (2) §5.3 refresh: chuỗi refresh token không sống quá `SESSION_ABSOLUTE_TTL` (mặc định 30 ngày) kể từ lúc đăng nhập; quá hạn -> 401 `INVALID_REFRESH_TOKEN`, thu hồi cả family, xóa cookie. (3) §12.0 thêm bảy action audit xác thực `auth.login.failed|account.locked|login.succeeded|password.reset|password.changed|refresh.reuse_detected|2fa.failed` (entity `User`, `actorId` là tài khoản liên quan) và chính sách dọn (`AUTH_AUDIT_RETENTION_DAYS`, mặc định 90). (4) §5.9, §6.5 mã dự phòng 2FA lưu HMAC-SHA256 có muối (không còn SHA-256 trần); hành vi API không đổi. Không đổi shape response nào; không thêm endpoint.
 > Thay đổi 0.29 (D-079..D-082; Đợt 5 task 1): (1) §4.4 `Variant` (cũng là Variant của mọi endpoint dùng chung) thêm `roastAgeDays` (`number | null`, ngày nguyên theo giờ Việt Nam kể từ `roastDate`, >= 0) và `roastStatus` (`"FRESH"` <= 30 ngày | `"PAST_RECOMMENDED"` 31-90 ngày | `"EXPIRED"` > 90 ngày | `null` khi `roastDate` null); biến thể `EXPIRED` có `maxQuantity = 0`. (2) §8 mỗi dòng giỏ thêm `roastAgeDays` và `roastStatus` (cùng nghĩa); dòng `EXPIRED` mang cảnh báo `UNAVAILABLE` nên không tính tiền. (3) Lô rang quá 90 ngày KHÔNG bán được: `POST /cart/items`, `PATCH /cart/items/:itemId` -> 409 `ITEM_UNAVAILABLE` với `details.reason = "ROAST_EXPIRED"` (và `details.items[0].reason`); `POST /checkout/quote` trả `issues[]` kiểu `UNAVAILABLE` kèm `reason: "ROAST_EXPIRED"`; `POST /orders` -> 409 `ITEM_UNAVAILABLE`, `details.items[] {variantId, reason?}` (`reason = "ROAST_EXPIRED"` cho dòng quá hạn rang); `POST /me/orders/:code/reorder` bỏ qua dòng đó với `reason = DISCONTINUED`; merge giỏ khách bỏ dòng đó (`UNAVAILABLE`). Không thêm mã lỗi mới. (4) §6.2 `PATCH /me`: `avatarUrl` chỉ nhận `/uploads/...` hợp lệ hoặc URL `https:` có host trong env `AVATAR_URL_HOSTS` (mặc định rỗng = chỉ `/uploads`); sai -> 400 `VALIDATION_ERROR`, `details[0].field = "avatarUrl"` (trước đây nhận mọi `http:`/`https:`). (5) Không route mới, không migration. (1)(2) CỘNG THÊM; (3)(4) là thay đổi hành vi (siết).
 > Thay đổi 0.28 (D-078; Đợt 4 nhóm 4, R-23 giá vốn bình quân gia quyền di động và lợi nhuận gộp): (1) §12.2 `POST /admin/inventory/adjust` nhận `unitCost` (đơn giá nhập, VND, số nguyên 0..100.000.000): Admin BẮT BUỘC khi `reason = RESTOCK` (thiếu -> 400 field `unitCost`), chỉ dùng với `RESTOCK` (lý do khác -> 400), Staff gửi `unitCost` -> 403 `FORBIDDEN` (Staff vẫn nhập hàng được, không đơn giá, giá vốn giữ nguyên). Mục "Giá vốn bình quân" mới ở §12.2 mô tả công thức. (2) CHỈ ADMIN nhận thêm: `InventoryItem.avgCost`, `InventoryMovementDto.unitCost`, `AdminVariant.avgCost` (`number|null`); với Staff các khóa này KHÔNG xuất hiện. `POST /admin/products/:id/variants` và `PATCH /admin/variants/:id` nhận `avgCost` (Admin; Staff gửi -> 403) + audit `variant.cost_set`. (3) §12.4b CSV sản phẩm thêm cột cuối `avg_cost` (xuất luôn có; nhập: cột có thể vắng, vắng = không đụng giá vốn). (4) §16.1 `kpis` thêm `grossProfit` (Compared), `grossMargin` và `costCoverage` (ComparedRate); §16.2.2 top-products thêm `cogs`, `grossProfit`, `margin`, `costCoverage`; §16.3 inventory `summary` thêm `stockCostValue`, `variantsWithoutCost`, mỗi item thêm `avgCost`, `stockCostValue`; §16.4 CSV `overview`, `top-products`, `inventory` thêm dòng/cột tương ứng (cột mới nằm CUỐI). (5) Không route mới; không đổi DTO đơn hàng (khách, Staff, Admin không thấy `unitCost` ở bất kỳ API đơn nào, chỉ analytics Admin dùng). Migration `d078_avg_cost` (3 cột nullable, không backfill). Thay đổi CỘNG THÊM.
 > Thay đổi 0.27 (D-075, D-076, D-077; Đợt 4 nhóm 3, R-09/R-05/"Mua lại"): (1) §1 Cache: catalog công khai (`GET/HEAD` `/products`, `/products/:slug`, `/products/compare`, `/products/:slug/bought-together`, `/categories`, `/categories/:slug`, `/brands`, `/search/suggest`) trả `Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120` CHỈ khi thành công; mọi lỗi 4xx/5xx (kể cả 404, 400) là `no-store`; `/uploads` tên file ngẫu nhiên do server sinh -> `public, max-age=31536000, immutable`, tên khác (ảnh seed) -> `public, max-age=86400`. (2) §2 mã lỗi mới `429 ORDER_LOOKUP_LOCKED` + §9.4 (mục "Khóa tạm theo mã đơn"): khóa tạm theo mã đơn cho thao tác khách vãng lai (5 lần sai trong 15 phút -> khóa 15 phút), có `details.retryAfterSec` và header `Retry-After`. (3) §6.7 mới `POST /me/orders/:code/reorder` ("Mua lại", Auth). Thay đổi CỘNG THÊM: không đổi trường hiện có; hành vi cache của catalog thành công đổi từ "không đặt header" sang header công khai ở trên. Không cần migration.
@@ -45,13 +48,13 @@
 3. [Health](#3-health)
 4. [Catalog](#4-catalog)
 5. [Auth](#5-auth)
-    - 5.2 Đăng nhập (kể cả bước 1 khi bật 2FA) · 5.9 Đăng nhập bước 2 (2FA)
+   - 5.2 Đăng nhập (kể cả bước 1 khi bật 2FA) · 5.9 Đăng nhập bước 2 (2FA)
 6. [Me (hồ sơ & địa chỉ)](#6-me-hồ-sơ--địa-chỉ)
-    - 6.5 Xác thực 2 lớp (2FA) của chính mình · 6.6 Dữ liệu cá nhân: xóa tài khoản và xuất dữ liệu · 6.7 Mua lại
+   - 6.5 Xác thực 2 lớp (2FA) của chính mình · 6.6 Dữ liệu cá nhân: xóa tài khoản và xuất dữ liệu · 6.7 Mua lại
 7. [Locations](#7-locations)
 8. [Cart](#8-cart)
 9. [Checkout & Orders](#9-checkout--orders)
-    - 9.4 Khóa tạm theo mã đơn (D-076) · 9.6 Chuyển khoản / VietQR · 9.7 Vận chuyển giả lập và hành trình mô phỏng
+   - 9.4 Khóa tạm theo mã đơn (D-076) · 9.6 Chuyển khoản / VietQR · 9.7 Vận chuyển giả lập và hành trình mô phỏng
 10. [Quy tắc tính giá](#10-quy-tắc-tính-giá)
 11. [Máy trạng thái đơn hàng](#11-máy-trạng-thái-đơn-hàng)
 12. [Admin (M4)](#12-admin-m4)
@@ -125,62 +128,62 @@ Phân trang: query `page` (>= 1, mặc định 1), `pageSize` (1–100, mặc đ
 
 ## 2. Bảng mã lỗi
 
-| HTTP | `code`                       | Ý nghĩa                                                                                                                                                                                      |
-| ---- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400  | `VALIDATION_ERROR`           | Input sai (kèm `details[]`)                                                                                                                                                                  |
-| 400  | `TOKEN_INVALID`              | Token reset/verify sai, hết hạn hoặc đã dùng                                                                                                                                                 |
-| 400  | `INVALID_PASSWORD`           | Mật khẩu hiện tại không đúng (đổi mật khẩu)                                                                                                                                                  |
-| 400  | `PAYMENT_SIGNATURE_INVALID`  | Chữ ký VNPay return / Stripe webhook sai hoặc quá hạn (§13.3, §13.4)                                                                                                                         |
-| 400  | `CAPTCHA_FAILED`             | Captcha form liên hệ (§14.11, D-028) hoặc captcha đặt đơn của khách vãng lai (§9.2, D-057) thiếu hoặc không hợp lệ                                                                           |
-| 400  | `INVALID_CSV`                | File CSV nhập sản phẩm sai ở cấp file: không phải UTF-8, thiếu/thừa/lặp cột tiêu đề, quá 2000 dòng, ngoặc kép hỏng, thiếu body hoặc sai `Content-Type` (§12.4b, D-073); `message` tiếng Việt nêu lý do |
-| 400  | `TWO_FACTOR_INVALID`         | Mã 2FA/mã dự phòng sai hoặc đã dùng ở `/me/2fa/*` (status 400; ở đăng nhập bước 2 là 401, §5.9); tính vào `failedLoginCount` (D-063)                                                           |
-| 401  | `UNAUTHORIZED`               | Thiếu/hết hạn/sai access token                                                                                                                                                               |
-| 401  | `INVALID_CREDENTIALS`        | Sai email hoặc mật khẩu (thông báo chung, không nói cái nào sai)                                                                                                                             |
-| 401  | `INVALID_REFRESH_TOKEN`      | Refresh token thiếu/sai/hết hạn/đã thu hồi (kể cả phát hiện reuse); cookie bị xóa                                                                                                            |
-| 401  | `TWO_FACTOR_INVALID`         | Đăng nhập bước 2: mã TOTP/mã dự phòng sai, hoặc bước đã dùng (chống dùng lại); thông báo chung; tính vào `failedLoginCount`/khóa tạm (§5.9)                                                  |
-| 401  | `TWO_FACTOR_CHALLENGE_INVALID` | Thử thách đăng nhập 2 bước không tồn tại, hết hạn (5 phút), đã dùng, hoặc hết 5 lượt thử; phải đăng nhập lại (§5.9)                                                                        |
-| 403  | `ADMIN_TWO_FACTOR_REQUIRED`  | `REQUIRE_ADMIN_2FA=true` và ADMIN chưa bật 2FA gọi `/admin/*`; bật 2FA ở `/me/2fa/*` (§6.5) rồi gọi lại (D-070)                                                                  |
-| 409  | `FINGERPRINT_MISMATCH`       | Nhập CSV bước áp dụng: SHA-256 của file khác `fingerprint` đã xem trước (§12.4b, D-073); phải xem trước lại |
-| 422  | `IMPORT_HAS_ERRORS`          | Nhập CSV bước áp dụng: file còn dòng lỗi, không ghi gì; `details: { summary, errors[] }` (tối đa 20 dòng lỗi đầu, §12.4b, D-073) |
-| 409  | `TRACKING_NUMBER_TAKEN`      | Mã vận đơn đã dùng cho đơn khác (`PATCH /admin/orders/:code/status`, §12.1); `details.field = "trackingNumber"` (D-068)                                                          |
-| 409  | `TWO_FACTOR_SETUP_REQUIRED`  | Chưa gọi `setup` hoặc secret chờ đã quá 10 phút khi `enable` (§6.5)                                                                                                                         |
-| 409  | `TWO_FACTOR_NOT_ENABLED`     | Thao tác cần 2FA đang bật (`disable`, `backup-codes`, admin reset) nhưng chưa bật (§6.5, §14.10)                                                                                            |
-| 503  | `TWO_FACTOR_UNAVAILABLE`     | Chưa cấu hình/sai `TOTP_ENCRYPTION_KEY`: không bật được 2FA, và user đã bật 2FA không đăng nhập được (không bỏ qua bước 2; D-063)                                                            |
-| 409  | `ACTIVE_ORDERS_EXIST` | Khách xóa tài khoản (`DELETE /me`) khi còn đơn ở trạng thái đang xử lý; `details: { orderCodes: [tối đa 10 mã mới nhất], total }` (§6.6, D-065) |
-| 409  | `ACCOUNT_DELETED` | Admin thao tác (status/role/reset 2FA) lên tài khoản đã được chủ sở hữu tự xóa (§14.10, D-065) |
-| 403  | `FORBIDDEN`                  | Không đủ quyền (endpoint admin)                                                                                                                                                              |
-| 403  | `ACCOUNT_LOCKED`             | Khóa tạm do sai mật khẩu nhiều lần; `details.lockedUntil`                                                                                                                                    |
-| 403  | `ACCOUNT_DISABLED`           | Tài khoản bị admin khóa                                                                                                                                                                      |
-| 403  | `INVALID_ORIGIN`             | Origin không thuộc whitelist (endpoint dùng cookie)                                                                                                                                          |
-| 404  | `NOT_FOUND`                  | Không tồn tại hoặc không thuộc quyền truy cập                                                                                                                                                |
-| 409  | `CONFLICT`                   | Xung đột chung: trạng thái đơn đã đổi (admin), tồn kho không đủ để giảm, xóa danh mục/thương hiệu còn tham chiếu, vượt giới hạn ảnh, ngừng bán biến thể cuối cùng của sản phẩm đang hiển thị |
-| 409  | `SLUG_TAKEN`                 | Slug danh mục/thương hiệu/sản phẩm đã tồn tại; `details.field = "slug"`                                                                                                                      |
-| 409  | `SKU_TAKEN`                  | SKU biến thể đã tồn tại (kể cả biến thể đã xóa mềm); `details.field = "sku"`                                                                                                                 |
-| 409  | `EMAIL_TAKEN`                | Email đã được sử dụng                                                                                                                                                                        |
-| 409  | `OUT_OF_STOCK`               | Không đủ tồn kho; `details.items[]` `{variantId, requested, available}`                                                                                                                      |
-| 409  | `QUANTITY_LIMIT_EXCEEDED`    | Quá 20 sản phẩm/dòng                                                                                                                                                                         |
-| 409  | `ITEM_UNAVAILABLE`           | Biến thể/sản phẩm ngừng bán hoặc không tồn tại, hoặc lô rang quá 90 ngày (`details.reason = ROAST_EXPIRED`, D-082)                                                                                                                                               |
-| 409  | `CART_EMPTY`                 | Giỏ trống khi checkout                                                                                                                                                                       |
-| 409  | `COUPON_INVALID`             | Mã không hợp lệ; `details.reason` (xem §8.7)                                                                                                                                                 |
-| 409  | `PRICE_CHANGED`              | Giá tổng khác `expectedTotal` client gửi; `details.expectedTotal/grandTotal/quote` (§9.2)                                                                                                    |
-| 409  | `TOO_MANY_PENDING_ORDERS`    | Khách vãng lai đã có quá nhiều đơn COD chờ xác nhận cùng SĐT/email; `details.max` (§9.2, D-057)                                                                                              |
-| 409  | `IDEMPOTENCY_CONFLICT`       | Cùng `Idempotency-Key` nhưng nội dung hoặc người gọi khác                                                                                                                                    |
-| 409  | `INVALID_STATUS_TRANSITION`  | Chuyển trạng thái đơn không hợp lệ; `details.from/to/allowed`                                                                                                                                |
-| 409  | `ADDRESS_LIMIT_REACHED`      | Quá 10 địa chỉ                                                                                                                                                                               |
-| 409  | `PAYMENT_METHOD_UNAVAILABLE` | Phương thức thanh toán chưa bật (VNPay/Stripe thiếu cấu hình env; MoMo cần `PAYMENT_MOCKS_ENABLED`; chuyển khoản cần `BANK_TRANSFER_ENABLED`; §13.0)                                                                                                                     |
-| 409  | `PAYMENT_NOT_ALLOWED`        | Không tạo được phiên thanh toán cho đơn; `details.reason` = `STATUS` \| `METHOD_MISMATCH` \| `EXPIRED` \| `UNAVAILABLE` (§13.2)                                                              |
-| 409  | `COUPON_CODE_TAKEN`          | Mã giảm giá đã tồn tại (admin tạo mã, §13.8); `details.field = "code"`                                                                                                                       |
-| 409  | `REVIEW_NOT_ALLOWED`         | Không được viết đánh giá; `details.reason` = `NOT_PURCHASED` \| `ALREADY_REVIEWED` (§14.1)                                                                                                   |
-| 409  | `REVIEW_EDIT_EXPIRED`        | Quá 30 ngày kể từ lúc tạo, không sửa được đánh giá (§14.1)                                                                                                                                   |
-| 409  | `WISHLIST_LIMIT`             | Danh sách yêu thích đã đủ 100 sản phẩm (§14.2)                                                                                                                                               |
-| 409  | `CANNOT_MODIFY_SELF`         | Admin không được khóa hoặc đổi vai trò của chính mình (§14.10)                                                                                                                               |
-| 409  | `LAST_ADMIN`                 | Thao tác sẽ làm hệ thống không còn ADMIN `ACTIVE` nào (§14.10)                                                                                                                               |
-| 413  | `PAYLOAD_TOO_LARGE`          | Body vượt giới hạn (upload ảnh > 5 MB)                                                                                                                                                       |
-| 429  | `ORDER_LOOKUP_LOCKED`        | Mã đơn bị khóa tạm do nhập sai SĐT quá nhiều lần (§9.4); `details.retryAfterSec`, header `Retry-After` |
-| 429  | `RATE_LIMITED`               | Vượt giới hạn tần suất                                                                                                                                                                       |
-| 500  | `INTERNAL_ERROR`             | Lỗi hệ thống                                                                                                                                                                                 |
-| 503  | `SERVICE_UNAVAILABLE`        | DB/dịch vụ phụ thuộc không sẵn sàng                                                                                                                                                          |
-| 503  | `ANALYTICS_TIMEOUT`          | Truy vấn phân tích vượt `ANALYTICS_STATEMENT_TIMEOUT_MS` (§16, D-058); thu hẹp khoảng ngày rồi thử lại                                                                                      |
+| HTTP | `code`                         | Ý nghĩa                                                                                                                                                                                                |
+| ---- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 400  | `VALIDATION_ERROR`             | Input sai (kèm `details[]`); gồm ký tự NUL và tham số đường dẫn mã hóa `%` sai (0.32)                                                                                                                                                                            |
+| 400  | `TOKEN_INVALID`                | Token reset/verify sai, hết hạn hoặc đã dùng                                                                                                                                                           |
+| 400  | `INVALID_PASSWORD`             | Mật khẩu hiện tại không đúng (đổi mật khẩu)                                                                                                                                                            |
+| 400  | `PAYMENT_SIGNATURE_INVALID`    | Chữ ký VNPay return / Stripe webhook sai hoặc quá hạn (§13.3, §13.4)                                                                                                                                   |
+| 400  | `CAPTCHA_FAILED`               | Captcha form liên hệ (§14.11, D-028) hoặc captcha đặt đơn của khách vãng lai (§9.2, D-057) thiếu hoặc không hợp lệ                                                                                     |
+| 400  | `INVALID_CSV`                  | File CSV nhập sản phẩm sai ở cấp file: không phải UTF-8, thiếu/thừa/lặp cột tiêu đề, quá 2000 dòng, ngoặc kép hỏng, thiếu body hoặc sai `Content-Type` (§12.4b, D-073); `message` tiếng Việt nêu lý do |
+| 400  | `TWO_FACTOR_INVALID`           | Mã 2FA/mã dự phòng sai hoặc đã dùng ở `/me/2fa/*` (status 400; ở đăng nhập bước 2 là 401, §5.9); tính vào `failedLoginCount` (D-063)                                                                   |
+| 401  | `UNAUTHORIZED`                 | Thiếu/hết hạn/sai access token                                                                                                                                                                         |
+| 401  | `INVALID_CREDENTIALS`          | Sai email hoặc mật khẩu (thông báo chung, không nói cái nào sai)                                                                                                                                       |
+| 401  | `INVALID_REFRESH_TOKEN`        | Refresh token thiếu/sai/hết hạn/đã thu hồi (kể cả phát hiện reuse); cookie bị xóa                                                                                                                      |
+| 401  | `TWO_FACTOR_INVALID`           | Đăng nhập bước 2: mã TOTP/mã dự phòng sai, hoặc bước đã dùng (chống dùng lại); thông báo chung; tính vào `failedLoginCount`/khóa tạm (§5.9)                                                            |
+| 401  | `TWO_FACTOR_CHALLENGE_INVALID` | Thử thách đăng nhập 2 bước không tồn tại, hết hạn (5 phút), đã dùng, hoặc hết 5 lượt thử; phải đăng nhập lại (§5.9)                                                                                    |
+| 403  | `ADMIN_TWO_FACTOR_REQUIRED`    | `REQUIRE_ADMIN_2FA=true` và ADMIN chưa bật 2FA gọi `/admin/*`; bật 2FA ở `/me/2fa/*` (§6.5) rồi gọi lại (D-070)                                                                                        |
+| 409  | `FINGERPRINT_MISMATCH`         | Nhập CSV bước áp dụng: SHA-256 của file khác `fingerprint` đã xem trước (§12.4b, D-073); phải xem trước lại                                                                                            |
+| 422  | `IMPORT_HAS_ERRORS`            | Nhập CSV bước áp dụng: file còn dòng lỗi, không ghi gì; `details: { summary, errors[] }` (tối đa 20 dòng lỗi đầu, §12.4b, D-073)                                                                       |
+| 409  | `TRACKING_NUMBER_TAKEN`        | Mã vận đơn đã dùng cho đơn khác (`PATCH /admin/orders/:code/status`, §12.1); `details.field = "trackingNumber"` (D-068)                                                                                |
+| 409  | `TWO_FACTOR_SETUP_REQUIRED`    | Chưa gọi `setup` hoặc secret chờ đã quá 10 phút khi `enable` (§6.5)                                                                                                                                    |
+| 409  | `TWO_FACTOR_NOT_ENABLED`       | Thao tác cần 2FA đang bật (`disable`, `backup-codes`, admin reset) nhưng chưa bật (§6.5, §14.10)                                                                                                       |
+| 503  | `TWO_FACTOR_UNAVAILABLE`       | Chưa cấu hình/sai `TOTP_ENCRYPTION_KEY`: không bật được 2FA, và user đã bật 2FA không đăng nhập được (không bỏ qua bước 2; D-063)                                                                      |
+| 409  | `ACTIVE_ORDERS_EXIST`          | Khách xóa tài khoản (`DELETE /me`) khi còn đơn ở trạng thái đang xử lý; `details: { orderCodes: [tối đa 10 mã mới nhất], total }` (§6.6, D-065)                                                        |
+| 409  | `ACCOUNT_DELETED`              | Admin thao tác (status/role/reset 2FA) lên tài khoản đã được chủ sở hữu tự xóa (§14.10, D-065)                                                                                                         |
+| 403  | `FORBIDDEN`                    | Không đủ quyền (endpoint admin)                                                                                                                                                                        |
+| 403  | `ACCOUNT_LOCKED`               | Khóa tạm do sai mật khẩu nhiều lần; `details.lockedUntil`                                                                                                                                              |
+| 403  | `ACCOUNT_DISABLED`             | Tài khoản bị admin khóa                                                                                                                                                                                |
+| 403  | `INVALID_ORIGIN`               | Origin không thuộc whitelist (endpoint dùng cookie)                                                                                                                                                    |
+| 404  | `NOT_FOUND`                    | Không tồn tại hoặc không thuộc quyền truy cập                                                                                                                                                          |
+| 409  | `CONFLICT`                     | Xung đột chung: trạng thái đơn đã đổi (admin), tồn kho không đủ để giảm, xóa danh mục/thương hiệu còn tham chiếu, vượt giới hạn ảnh, ngừng bán biến thể cuối cùng của sản phẩm đang hiển thị           |
+| 409  | `SLUG_TAKEN`                   | Slug danh mục/thương hiệu/sản phẩm đã tồn tại; `details.field = "slug"`                                                                                                                                |
+| 409  | `SKU_TAKEN`                    | SKU biến thể đã tồn tại (kể cả biến thể đã xóa mềm); `details.field = "sku"`                                                                                                                           |
+| 409  | `EMAIL_TAKEN`                  | Email đã được sử dụng                                                                                                                                                                                  |
+| 409  | `OUT_OF_STOCK`                 | Không đủ tồn kho; `details.items[]` `{variantId, requested, available}`                                                                                                                                |
+| 409  | `QUANTITY_LIMIT_EXCEEDED`      | Quá 20 sản phẩm/dòng                                                                                                                                                                                   |
+| 409  | `ITEM_UNAVAILABLE`             | Biến thể/sản phẩm ngừng bán hoặc không tồn tại, hoặc lô rang quá 90 ngày (`details.reason = ROAST_EXPIRED`, D-082)                                                                                     |
+| 409  | `CART_EMPTY`                   | Giỏ trống khi checkout                                                                                                                                                                                 |
+| 409  | `COUPON_INVALID`               | Mã không hợp lệ; `details.reason` (xem §8.7)                                                                                                                                                           |
+| 409  | `PRICE_CHANGED`                | Giá tổng khác `expectedTotal` client gửi; `details.expectedTotal/grandTotal/quote` (§9.2)                                                                                                              |
+| 409  | `TOO_MANY_PENDING_ORDERS`      | Khách vãng lai đã có quá nhiều đơn COD chờ xác nhận cùng SĐT/email; `details.max` (§9.2, D-057)                                                                                                        |
+| 409  | `IDEMPOTENCY_CONFLICT`         | Cùng `Idempotency-Key` nhưng nội dung hoặc người gọi khác                                                                                                                                              |
+| 409  | `INVALID_STATUS_TRANSITION`    | Chuyển trạng thái đơn không hợp lệ; `details.from/to/allowed`                                                                                                                                          |
+| 409  | `ADDRESS_LIMIT_REACHED`        | Quá 10 địa chỉ                                                                                                                                                                                         |
+| 409  | `PAYMENT_METHOD_UNAVAILABLE`   | Phương thức thanh toán chưa bật (VNPay/Stripe thiếu cấu hình env; MoMo cần `PAYMENT_MOCKS_ENABLED`; chuyển khoản cần `BANK_TRANSFER_ENABLED`; §13.0)                                                   |
+| 409  | `PAYMENT_NOT_ALLOWED`          | Không tạo được phiên thanh toán cho đơn; `details.reason` = `STATUS` \| `METHOD_MISMATCH` \| `EXPIRED` \| `UNAVAILABLE` (§13.2)                                                                        |
+| 409  | `COUPON_CODE_TAKEN`            | Mã giảm giá đã tồn tại (admin tạo mã, §13.8); `details.field = "code"`                                                                                                                                 |
+| 409  | `REVIEW_NOT_ALLOWED`           | Không được viết đánh giá; `details.reason` = `NOT_PURCHASED` \| `ALREADY_REVIEWED` (§14.1)                                                                                                             |
+| 409  | `REVIEW_EDIT_EXPIRED`          | Quá 30 ngày kể từ lúc tạo, không sửa được đánh giá (§14.1)                                                                                                                                             |
+| 409  | `WISHLIST_LIMIT`               | Danh sách yêu thích đã đủ 100 sản phẩm (§14.2)                                                                                                                                                         |
+| 409  | `CANNOT_MODIFY_SELF`           | Admin không được khóa hoặc đổi vai trò của chính mình (§14.10)                                                                                                                                         |
+| 409  | `LAST_ADMIN`                   | Thao tác sẽ làm hệ thống không còn ADMIN `ACTIVE` nào (§14.10)                                                                                                                                         |
+| 413  | `PAYLOAD_TOO_LARGE`            | Body vượt giới hạn (upload ảnh > 5 MB)                                                                                                                                                                 |
+| 429  | `ORDER_LOOKUP_LOCKED`          | Mã đơn bị khóa tạm do nhập sai SĐT quá nhiều lần (§9.4); `details.retryAfterSec`, header `Retry-After`                                                                                                 |
+| 429  | `RATE_LIMITED`                 | Vượt giới hạn tần suất                                                                                                                                                                                 |
+| 500  | `INTERNAL_ERROR`               | Lỗi hệ thống                                                                                                                                                                                           |
+| 503  | `SERVICE_UNAVAILABLE`          | DB/dịch vụ phụ thuộc không sẵn sàng                                                                                                                                                                    |
+| 503  | `ANALYTICS_TIMEOUT`            | Truy vấn phân tích vượt `ANALYTICS_STATEMENT_TIMEOUT_MS` (§16, D-058); thu hẹp khoảng ngày rồi thử lại                                                                                                 |
 
 ## 3. Health
 
@@ -398,7 +401,9 @@ Ví dụ: `GET /products?category=ca-phe-hat&roast=LIGHT,MEDIUM&origin=Ethiopia&
     "ratingCount": 18,
     "seo": { "title": "...", "description": "..." },
     "related": [
-      { "...": "ProductListItem (tối đa 8, chấm điểm theo nội dung, loại trừ chính nó)" }
+      {
+        "...": "ProductListItem (tối đa 8, chấm điểm theo nội dung, loại trừ chính nó)"
+      }
     ],
     "createdAt": "2026-10-01T00:00:00.000Z"
   }
@@ -409,14 +414,14 @@ Chỉ trả variant `isActive` và chưa xóa, sắp theo `sortOrder`. Lỗi: 40
 
 **Quy tắc `related` (từ 0.12, D-046).** Ứng viên là sản phẩm hiển thị (ACTIVE, chưa xóa mềm), khác chính nó, thỏa ít nhất một: cùng danh mục, cùng danh mục cha, cùng brand, có tag chung; lấy tối đa 100 theo `soldCount` giảm dần rồi chấm điểm:
 
-| Tiêu chí | Điểm |
-|---|---|
-| Cùng danh mục | +4 |
-| Khác danh mục nhưng cùng danh mục cha (cha khác null) | +2 |
-| Cùng brand (khác null) | +2 |
-| Mỗi tag trùng (không phân biệt hoa thường), tối đa | +1 mỗi tag, tối đa +3 |
-| Cả hai là cà phê: cùng `roastLevel` / cùng `originCountry` (không phân biệt hoa thường) / cùng `process` / có ít nhất một `brewMethods` chung | +1 mỗi tiêu chí |
-| `minPrice` ứng viên trong ±30% `minPrice` gốc (gốc > 0) | +1 |
+| Tiêu chí                                                                                                                                      | Điểm                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Cùng danh mục                                                                                                                                 | +4                    |
+| Khác danh mục nhưng cùng danh mục cha (cha khác null)                                                                                         | +2                    |
+| Cùng brand (khác null)                                                                                                                        | +2                    |
+| Mỗi tag trùng (không phân biệt hoa thường), tối đa                                                                                            | +1 mỗi tag, tối đa +3 |
+| Cả hai là cà phê: cùng `roastLevel` / cùng `originCountry` (không phân biệt hoa thường) / cùng `process` / có ít nhất một `brewMethods` chung | +1 mỗi tiêu chí       |
+| `minPrice` ứng viên trong ±30% `minPrice` gốc (gốc > 0)                                                                                       | +1                    |
 
 Bỏ điểm 0. Sắp: còn hàng (`inStock`) trước, rồi điểm giảm dần, rồi `soldCount` giảm dần, rồi `id` tăng dần (xác định). Tối đa 8. Có thể ít hơn 8 hoặc rỗng; shape vẫn `ProductListItem[]`.
 
@@ -450,9 +455,7 @@ Query: `limit` int 1–8, mặc định 4 (sai -> 400 `VALIDATION_ERROR`).
 
 ```json
 {
-  "data": [
-    { "...": "ProductListItem" }
-  ]
+  "data": [{ "...": "ProductListItem" }]
 }
 ```
 
@@ -483,9 +486,16 @@ Query: `slugs` bắt buộc, danh sách phân tách dấu phẩy; mỗi slug the
         "slug": "kenya-aa",
         "name": "Kenya AA",
         "shortDesc": "Chua sáng như nho đen, hậu vị ngọt đường nâu.",
-        "brand": { "id": "ckb1", "name": "BeanBox Roastery", "slug": "beanbox-roastery" },
+        "brand": {
+          "id": "ckb1",
+          "name": "BeanBox Roastery",
+          "slug": "beanbox-roastery"
+        },
         "category": { "id": "ckc2", "name": "Specialty", "slug": "specialty" },
-        "primaryImage": { "url": "/uploads/seed/ca-phe-hat.svg", "alt": "Túi cà phê hạt Kenya AA" },
+        "primaryImage": {
+          "url": "/uploads/seed/ca-phe-hat.svg",
+          "alt": "Túi cà phê hạt Kenya AA"
+        },
         "minPrice": 240000,
         "compareAtPrice": null,
         "inStock": true,
@@ -556,8 +566,8 @@ Lược đồ User trả ra (không bao giờ có `passwordHash`):
 
 `twoFactorRequired` (0.25, D-070): `true` khi server bật `REQUIRE_ADMIN_2FA`, user là `ADMIN` và `twoFactorEnabled = false` (mọi `/admin/*` sẽ trả 403 `ADMIN_TWO_FACTOR_REQUIRED` cho tới khi bật 2FA ở §6.5). Luôn `false` với STAFF/CUSTOMER và khi cờ tắt (mặc định).
 
-Ràng buộc mật khẩu: 8–72 ký tự, có ít nhất 1 chữ và 1 số.
-Các endpoint cấp phiên trả `{ "data": { "user": {..}, "accessToken": "<jwt>", "expiresIn": 900 } }` và `Set-Cookie: bb_rt=...`. Cookie `bb_rt` có `Max-Age` 7 ngày; mỗi lần refresh cấp token mới hạn 7 ngày tính từ lúc refresh (hạn trượt). Đăng ký/đăng nhập tạo family mới.
+Ràng buộc mật khẩu MỚI (0.30, D-090, ASVS 5.0 V6.2.x): 8–128 ký tự (đếm sau chuẩn hóa Unicode NFKC), **không** bắt buộc chữ/số/ký hiệu; bị từ chối nếu nằm trong danh sách mật khẩu phổ biến (~3800 mục dài ≥ 8 ký tự, chứa trong backend, không phân biệt hoa thường, kèm từ khóa BeanBox/tiếng Việt như `beanbox2026`, `matkhau123`) hoặc trùng email (đầy đủ hoặc phần trước `@`, không phân biệt hoa thường). Lỗi luôn là 400 `VALIDATION_ERROR` với `details: [{ "field": "password" | "newPassword", "message": "..." }]`; thông báo tiếng Việt: "Mật khẩu phải có ít nhất 8 ký tự", "Mật khẩu tối đa 128 ký tự", "Mật khẩu này quá phổ biến, hãy chọn mật khẩu khác", "Mật khẩu không được trùng với email của bạn". Chỉ áp khi ĐẶT mật khẩu (đăng ký §5.1, đặt lại §5.6, đổi §5.8); đăng nhập §5.2 không kiểm chính sách. Mật khẩu đặt trước 0.30 vẫn đăng nhập được (hash tạo từ chuỗi gốc vẫn kiểm được).
+Các endpoint cấp phiên trả `{ "data": { "user": {..}, "accessToken": "<jwt>", "expiresIn": 900 } }` và `Set-Cookie: bb_rt=...`. Cookie `bb_rt` có `Max-Age` 7 ngày; mỗi lần refresh cấp token mới hạn 7 ngày tính từ lúc refresh (hạn trượt) nhưng KHÔNG vượt quá hạn tuyệt đối của family (0.30, §5.3). Đăng ký/đăng nhập tạo family mới.
 
 ### 5.1 `POST /auth/register` – Public (5/phút/IP)
 
@@ -567,18 +577,25 @@ Body: `fullName` string 2–100 (bắt buộc), `email` email <= 254 (bắt bu�
 
 ### 5.2 `POST /auth/login` – Public (5/phút/IP)
 
-Body: `{ "email": "an@example.com", "password": "Matkhau123" }`.
+Body: `{ "email": "an@example.com", "password": "..." }` (không kiểm chính sách mật khẩu, §5).
 200: phiên như trên. FE sau đó gọi `POST /cart/merge` nếu có cart token.
 **Từ 0.22 (D-063), nếu user đã bật 2FA và mật khẩu đúng:** 200 trả hình dạng KHÁC, chưa có phiên:
 
 ```json
-{ "data": { "twoFactorRequired": true, "challengeToken": "<32 byte base64url>", "expiresAt": "2026-11-22T08:35:00.000Z" } }
+{
+  "data": {
+    "twoFactorRequired": true,
+    "challengeToken": "<32 byte base64url>",
+    "expiresAt": "2026-11-22T08:35:00.000Z"
+  }
+}
 ```
 
 KHÔNG `Set-Cookie`, KHÔNG `accessToken`, KHÔNG `user`; FE phân biệt bằng `twoFactorRequired`. `challengeToken` sống 5 phút, chỉ dùng được ở §5.9; DB chỉ lưu SHA-256. Mỗi lần gọi mới vô hiệu thử thách chưa dùng trước đó. Bước 1 KHÔNG reset `failedLoginCount` (chỉ bước 2 thành công mới reset). Thiếu/sai `TOTP_ENCRYPTION_KEY` -> 503 `TWO_FACTOR_UNAVAILABLE` (không phát thử thách). Lỗi mật khẩu/khóa/disabled giữ nguyên như dưới.
 Lỗi: 400; 401 `INVALID_CREDENTIALS` (tăng `failedLoginCount`); 403 `ACCOUNT_LOCKED` (`details: { "lockedUntil": "..." }`) khi đã khóa, kể cả nhập đúng mật khẩu trong lúc khóa; 403 `ACCOUNT_DISABLED`; 429.
 Quy tắc:
 
+- **Audit (0.30, D-089):** sai mật khẩu của user thật ghi `auth.login.failed` (diff `failedLoginCount`), lần sai thứ 5 ghi thêm `auth.account.locked` (`lockedUntil`); đăng nhập thành công của STAFF/ADMIN ghi `auth.login.succeeded` (khách thì không). Email không tồn tại hoặc tài khoản đã xóa: KHÔNG ghi audit. Đăng nhập trong lúc đang khóa: không ghi thêm.
 - **Chống dò email:** email không tồn tại và sai mật khẩu trả CÙNG 401 `INVALID_CREDENTIALS` với cùng message ("Email hoặc mật khẩu không đúng"); server vẫn chạy verify băm giả khi không có user để thời gian phản hồi tương đương.
 - **Khóa tạm:** sai liên tiếp 5 lần; nếu lần sai cách lần sai trước > 15 phút thì đếm lại từ 1; lần sai thứ 5 đặt `lockedUntil = now + 15 phút` và vẫn trả 401. Mọi lần đăng nhập trong thời gian khóa trả 403 `ACCOUNT_LOCKED` (kể cả đúng mật khẩu).
 - `ACCOUNT_DISABLED` chỉ trả khi mật khẩu đúng.
@@ -587,7 +604,7 @@ Quy tắc:
 ### 5.3 `POST /auth/refresh` – Cookie `bb_rt` (kiểm tra Origin)
 
 Không body. Xoay vòng refresh token. 200: `{ "data": { "user": {..}, "accessToken": "...", "expiresIn": 900 } }` + cookie mới.
-Lỗi: 403 `INVALID_ORIGIN`; 401 `INVALID_REFRESH_TOKEN` (thiếu/sai/hết hạn/đã thu hồi; cookie bị xóa). Token đã thu hồi bị dùng lại, hoặc hai request dùng cùng một token đồng thời (bên thua) -> thu hồi cả family, 401. User `DISABLED` -> thu hồi family, 401 `INVALID_REFRESH_TOKEN`. FE phải gọi tuần tự (single-flight) vì token cũ bị vô hiệu ngay.
+Lỗi: 403 `INVALID_ORIGIN`; 401 `INVALID_REFRESH_TOKEN` (thiếu/sai/hết hạn/đã thu hồi; cookie bị xóa). Token đã thu hồi bị dùng lại, hoặc hai request dùng cùng một token đồng thời (bên thua) -> thu hồi cả family, 401. User `DISABLED` -> thu hồi family, 401 `INVALID_REFRESH_TOKEN`. **Hạn tuyệt đối (0.30, D-091):** mỗi family có `familyCreatedAt` (lúc đăng nhập, chép nguyên khi xoay vòng); nếu `familyCreatedAt + SESSION_ABSOLUTE_TTL` (env, `<số>m|h|d`, mặc định `30d`) đã qua -> 401 `INVALID_REFRESH_TOKEN`, thu hồi cả family, xóa cookie, KHÔNG cấp token mới; hạn của mỗi token cấp ra không vượt mốc này nên access token của phiên cũng dừng đúng lúc. Dùng lại token đã thu hồi hoặc xoay song song ghi audit `auth.refresh.reuse_detected` (§12.0). FE phải gọi tuần tự (single-flight) vì token cũ bị vô hiệu ngay.
 
 ### 5.4 `POST /auth/logout` – Cookie (kiểm tra Origin)
 
@@ -609,7 +626,7 @@ Token hết hạn 30 phút, dùng 1 lần; link trỏ `/dat-lai-mat-khau?token=.
 
 ### 5.6 `POST /auth/reset-password` – Public (5/phút/IP)
 
-Body: `{ "token": "...", "newPassword": "Matkhau456" }`. 200 `{ "data": { "message": "Đã đặt lại mật khẩu." } }`; đánh dấu token đã dùng và vô hiệu mọi token reset khác của user; thu hồi mọi refresh token của user (mọi access token đang sống của user bị 401 ngay), reset `failedLoginCount/lockedUntil`. Lỗi: 400 `VALIDATION_ERROR`, 400 `TOKEN_INVALID`.
+Body: `{ "token": "...", "newPassword": "..." }` (chính sách §5; mật khẩu trùng email của tài khoản hoặc nằm trong danh sách phổ biến -> 400 `VALIDATION_ERROR` field `newPassword`, token chưa bị tiêu thụ). 200 `{ "data": { "message": "Đã đặt lại mật khẩu." } }`; đánh dấu token đã dùng và vô hiệu mọi token reset khác của user; thu hồi mọi refresh token của user (mọi access token đang sống của user bị 401 ngay), reset `failedLoginCount/lockedUntil`. Ghi audit `auth.password.reset` (§12.0). Lỗi: 400 `VALIDATION_ERROR`, 400 `TOKEN_INVALID`.
 
 ### 5.7 `POST /auth/verify-email` – Public
 
@@ -618,7 +635,7 @@ Bổ sung: `POST /auth/resend-verification` – Auth, không body, 204; 409 `CON
 
 ### 5.8 `POST /auth/change-password` – Auth
 
-Body: `{ "currentPassword": "...", "newPassword": "..." }` (khác mật khẩu cũ). 204; thu hồi mọi refresh token **trừ family hiện tại** (xác định bằng claim `sid` của access token); access token của các phiên khác bị 401 ngay, phiên hiện tại vẫn dùng được. `newPassword` trùng `currentPassword` -> 400 `VALIDATION_ERROR` (field `newPassword`). Rate limit 5/phút/IP. Lỗi: 400 `VALIDATION_ERROR`, 400 `INVALID_PASSWORD`, 401, 429.
+Body: `{ "currentPassword": "...", "newPassword": "..." }` (khác mật khẩu cũ). 204; thu hồi mọi refresh token **trừ family hiện tại** (xác định bằng claim `sid` của access token); access token của các phiên khác bị 401 ngay, phiên hiện tại vẫn dùng được. `newPassword` trùng `currentPassword`, trùng email hoặc nằm trong danh sách phổ biến -> 400 `VALIDATION_ERROR` (field `newPassword`, chính sách §5). Ghi audit `auth.password.changed` (§12.0). Rate limit 5/phút/IP. Lỗi: 400 `VALIDATION_ERROR`, 400 `INVALID_PASSWORD`, 401, 429.
 
 ### 5.9 `POST /auth/login/2fa` – Public (limiter nhóm auth, 5/phút/IP; D-063)
 
@@ -632,6 +649,7 @@ Quy tắc:
 - **Khóa tạm:** mỗi mã sai cũng tăng `failedLoginCount` như sai mật khẩu (§5.2): đủ 5 lần -> `lockedUntil = now + 15 phút`, sau đó đăng nhập (bước 1) trả 403 `ACCOUNT_LOCKED`.
 - **Mã dự phòng:** dùng một lần (đánh dấu nguyên tử), ghi audit `user.2fa.backup_used` (actor là chính user, `diff = { backupCodesRemaining: [trước, sau] }`).
 - Đánh dấu thử thách đã dùng và tiêu thụ mã nằm trong một transaction; mã sai thì không đánh dấu dùng.
+- **Audit (0.30, D-089):** mã sai ghi `auth.2fa.failed` (diff chỉ có `failedLoginCount`, không có mã); đăng nhập 2FA thành công của STAFF/ADMIN ghi `auth.login.succeeded` (`method`: `totp` hoặc `backup`); khóa tạm ghi `auth.account.locked`.
 - Không kiểm Origin (như §5.2). Thiếu khóa `TOTP_ENCRYPTION_KEY` hoặc giải mã secret lỗi -> 503, không cấp phiên.
 
 ## 6. Me (hồ sơ & địa chỉ)
@@ -735,13 +753,14 @@ Toàn bộ **Auth, chỉ Staff+** (CUSTOMER -> 403 `FORBIDDEN`), limiter nhóm a
 }
 ```
 
-  Tạo secret mới 20 byte lưu ở dạng mã hóa AES-256-GCM thành **secret chờ** (hết hạn 10 phút; gọi lại thay secret cũ). `secret` (base32, không padding) chỉ trả ở đây. Đã bật 2FA -> 409 `CONFLICT`.
+Tạo secret mới 20 byte lưu ở dạng mã hóa AES-256-GCM thành **secret chờ** (hết hạn 10 phút; gọi lại thay secret cũ). `secret` (base32, không padding) chỉ trả ở đây. Đã bật 2FA -> 409 `CONFLICT`.
+
 - `POST /me/2fa/enable` body `{ "code": "123456" }` (TOTP của secret chờ) -> 200 `{ "data": { "backupCodes": ["ABCDE-FGHJK", ...10 mã] } }`. Bật 2FA, ghi `lastStep`, sinh 10 mã dự phòng (chỉ trả một lần), **thu hồi mọi phiên KHÁC** của user (giữ phiên hiện tại theo `sid`; access token của phiên khác bị 401 ngay), audit `user.2fa.enable`. Lỗi: 400 `TWO_FACTOR_INVALID`; 409 `TWO_FACTOR_SETUP_REQUIRED` (chưa `setup` hoặc quá 10 phút); 409 `CONFLICT` (đã bật).
 - `POST /me/2fa/disable` body `{ "password": "...", "code": "..." }` (`code` là TOTP 6 số **hoặc** mã dự phòng) -> 204. Tắt 2FA: xóa secret, secret chờ, mã dự phòng, thử thách chưa dùng; thu hồi phiên khác (giữ phiên hiện tại); audit `user.2fa.disable`. Chưa bật -> 409 `TWO_FACTOR_NOT_ENABLED`.
 - `POST /me/2fa/backup-codes` body như `disable` -> 200 `{ "data": { "backupCodes": [10 mã mới] } }`. Vô hiệu toàn bộ mã cũ (kể cả mã chưa dùng); không thu hồi phiên; audit `user.2fa.backup_regenerate`. Chưa bật -> 409 `TWO_FACTOR_NOT_ENABLED`.
 - `GET /me` (§6.1) chỉ thêm `twoFactorEnabled`.
 
-Mã dự phòng: 10 mã/lần, dạng `XXXXX-XXXXX` (bảng chữ cái 31 ký tự bỏ I, L, O, 0, 1), lưu SHA-256, dùng một lần.
+Mã dự phòng: 10 mã/lần, dạng `XXXXX-XXXXX` (bảng chữ cái 31 ký tự bỏ I, L, O, 0, 1), dùng một lần. Lưu (0.30, D-091) dạng `bc1$<muối>$<HMAC-SHA256>` với khóa dẫn xuất HKDF từ `TOTP_ENCRYPTION_KEY`; mã tạo trước 0.30 (SHA-256 trần) vẫn dùng được cho tới khi hết hoặc tạo lại bộ mã. Hash không bao giờ có trong response.
 
 ### 6.6 Dữ liệu cá nhân: xóa tài khoản và xuất dữ liệu (D-065)
 
@@ -760,16 +779,109 @@ Mã dự phòng: 10 mã/lần, dạng `XXXXX-XXXXX` (bảng chữ cái 31 ký t�
   "formatVersion": 1,
   "exportedAt": "2026-11-22T03:00:00.000Z",
   "truncated": false,
-  "profile": { "id": "...", "email": "...", "fullName": "...", "phone": null, "birthDate": null, "avatarUrl": null, "role": "CUSTOMER", "emailVerified": true, "emailVerifiedAt": "...", "twoFactorEnabled": false, "createdAt": "..." },
-  "addresses": [ { "id": "...", "fullName": "...", "phone": "...", "provinceCode": "79", "provinceName": "...", "wardCode": "...", "wardName": "...", "line1": "...", "isDefault": true, "createdAt": "..." } ],
-  "orders": [ { "code": "BB-...", "status": "DELIVERED", "paymentStatus": "PAID", "paymentMethod": "COD", "shippingMethod": "STANDARD", "contactEmail": "...", "contactPhone": "...", "shippingAddress": {}, "items": [ { "productName": "...", "variantName": "...", "sku": "...", "unitPrice": 0, "quantity": 1, "lineTotal": 0 } ], "subtotal": 0, "discountTotal": 0, "shippingFee": 0, "shippingDiscount": 0, "grandTotal": 0, "couponCode": null, "note": null, "trackingNumber": null, "carrier": null, "cancelReason": null, "estimatedDelivery": { "from": null, "to": null }, "createdAt": "...", "paidAt": null, "confirmedAt": null, "deliveredAt": null, "cancelledAt": null, "statusHistory": [ { "from": null, "to": "PENDING", "at": "..." } ], "payments": [ { "provider": "COD", "status": "SUCCEEDED", "amount": 0, "createdAt": "...", "refundedAt": null } ] } ],
-  "reviews": [ { "product": { "name": "...", "slug": "..." }, "rating": 5, "content": "...", "images": [], "status": "PUBLISHED", "reply": null, "createdAt": "..." } ],
-  "wishlist": [ { "product": { "name": "...", "slug": "..." }, "addedAt": "..." } ],
-  "contactMessages": [ { "name": "...", "email": "...", "phone": null, "subject": "...", "message": "...", "createdAt": "..." } ]
+  "profile": {
+    "id": "...",
+    "email": "...",
+    "fullName": "...",
+    "phone": null,
+    "birthDate": null,
+    "avatarUrl": null,
+    "role": "CUSTOMER",
+    "emailVerified": true,
+    "emailVerifiedAt": "...",
+    "twoFactorEnabled": false,
+    "createdAt": "..."
+  },
+  "addresses": [
+    {
+      "id": "...",
+      "fullName": "...",
+      "phone": "...",
+      "provinceCode": "79",
+      "provinceName": "...",
+      "wardCode": "...",
+      "wardName": "...",
+      "line1": "...",
+      "isDefault": true,
+      "createdAt": "..."
+    }
+  ],
+  "orders": [
+    {
+      "code": "BB-...",
+      "status": "DELIVERED",
+      "paymentStatus": "PAID",
+      "paymentMethod": "COD",
+      "shippingMethod": "STANDARD",
+      "contactEmail": "...",
+      "contactPhone": "...",
+      "shippingAddress": {},
+      "items": [
+        {
+          "productName": "...",
+          "variantName": "...",
+          "sku": "...",
+          "unitPrice": 0,
+          "quantity": 1,
+          "lineTotal": 0
+        }
+      ],
+      "subtotal": 0,
+      "discountTotal": 0,
+      "shippingFee": 0,
+      "shippingDiscount": 0,
+      "grandTotal": 0,
+      "couponCode": null,
+      "note": null,
+      "trackingNumber": null,
+      "carrier": null,
+      "cancelReason": null,
+      "estimatedDelivery": { "from": null, "to": null },
+      "createdAt": "...",
+      "paidAt": null,
+      "confirmedAt": null,
+      "deliveredAt": null,
+      "cancelledAt": null,
+      "statusHistory": [{ "from": null, "to": "PENDING", "at": "..." }],
+      "payments": [
+        {
+          "provider": "COD",
+          "status": "SUCCEEDED",
+          "amount": 0,
+          "createdAt": "...",
+          "refundedAt": null
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "product": { "name": "...", "slug": "..." },
+      "rating": 5,
+      "content": "...",
+      "images": [],
+      "status": "PUBLISHED",
+      "reply": null,
+      "createdAt": "..."
+    }
+  ],
+  "wishlist": [
+    { "product": { "name": "...", "slug": "..." }, "addedAt": "..." }
+  ],
+  "contactMessages": [
+    {
+      "name": "...",
+      "email": "...",
+      "phone": null,
+      "subject": "...",
+      "message": "...",
+      "createdAt": "..."
+    }
+  ]
 }
 ```
 
-  Tối đa 1000 đơn mới nhất (`truncated: true` khi còn nhiều hơn) và 200 tin nhắn liên hệ. KHÔNG có `passwordHash`, cột/secret 2FA, mã dự phòng, token, `Payment.rawPayload`, mã giao dịch cổng thanh toán. Ghi audit `user.export` (`actorId` = `entityId` = user, `ip`, không lưu nội dung). FE tải bằng `ApiClient.download` (Bearer qua header, không đặt token vào URL).
+Tối đa 1000 đơn mới nhất (`truncated: true` khi còn nhiều hơn) và 200 tin nhắn liên hệ. KHÔNG có `passwordHash`, cột/secret 2FA, mã dự phòng, token, `Payment.rawPayload`, mã giao dịch cổng thanh toán. Ghi audit `user.export` (`actorId` = `entityId` = user, `ip`, không lưu nội dung). FE tải bằng `ApiClient.download` (Bearer qua header, không đặt token vào URL).
 
 ### 6.7 `POST /me/orders/:code/reorder` – Auth ("Mua lại", D-077)
 
@@ -778,9 +890,32 @@ Mã dự phòng: 10 mã/lần, dạng `XXXXX-XXXXX` (bảng chữ cái 31 ký t�
 ```json
 {
   "data": {
-    "added": [{ "variantId": "ckv1", "productName": "Robusta Buôn Ma Thuột", "variantName": "500 g", "quantity": 2 }],
-    "adjusted": [{ "variantId": "ckv2", "productName": "Phin nhôm 8 cm", "variantName": "Bạc", "requested": 3, "added": 1 }],
-    "skipped": [{ "variantId": "ckv3", "productName": "Cà phê A", "variantName": "250 g", "quantity": 1, "reason": "OUT_OF_STOCK" }],
+    "added": [
+      {
+        "variantId": "ckv1",
+        "productName": "Robusta Buôn Ma Thuột",
+        "variantName": "500 g",
+        "quantity": 2
+      }
+    ],
+    "adjusted": [
+      {
+        "variantId": "ckv2",
+        "productName": "Phin nhôm 8 cm",
+        "variantName": "Bạc",
+        "requested": 3,
+        "added": 1
+      }
+    ],
+    "skipped": [
+      {
+        "variantId": "ckv3",
+        "productName": "Cà phê A",
+        "variantName": "250 g",
+        "quantity": 1,
+        "reason": "OUT_OF_STOCK"
+      }
+    ],
     "cart": { "...": "Cart (§8)" }
   }
 }
@@ -1044,7 +1179,12 @@ Tính giá từ giỏ hiện tại (không tạo đơn, không giữ kho). Body:
         "method": "STANDARD",
         "label": "Tiêu chuẩn",
         "estimatedDays": "1-2",
-        "eta": { "minDays": 1, "maxDays": 2, "fromDate": "2026-11-23", "toDate": "2026-11-24" },
+        "eta": {
+          "minDays": 1,
+          "maxDays": 2,
+          "fromDate": "2026-11-23",
+          "toDate": "2026-11-24"
+        },
         "baseFee": 20000,
         "weightSurcharge": 0,
         "fee": 20000,
@@ -1057,7 +1197,12 @@ Tính giá từ giỏ hiện tại (không tạo đơn, không giữ kho). Body:
         "method": "EXPRESS",
         "label": "Nhanh",
         "estimatedDays": "0-1",
-        "eta": { "minDays": 0, "maxDays": 1, "fromDate": "2026-11-22", "toDate": "2026-11-23" },
+        "eta": {
+          "minDays": 0,
+          "maxDays": 1,
+          "fromDate": "2026-11-22",
+          "toDate": "2026-11-23"
+        },
         "baseFee": 35000,
         "weightSurcharge": 0,
         "fee": 35000,
@@ -1086,19 +1231,19 @@ Lỗi: 400 (thiếu `provinceCode`/`addressId`, mã tỉnh sai); 404 (`addressId
 
 Header bắt buộc: `Idempotency-Key: <uuid v4>`. Lấy item từ giỏ server; **không nhận giá từ client**.
 
-| Trường            | Kiểu / ràng buộc                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contact.email`   | email; bắt buộc với guest; user mặc định email tài khoản                                                                                           |
-| `contact.phone`   | SĐT hợp lệ; bắt buộc với guest; user mặc định SĐT địa chỉ nhận                                                                                     |
-| `addressId`       | string, chỉ user đăng nhập; thay cho `shippingAddress` (người khác -> 404; guest gửi -> 401 `UNAUTHORIZED`)                                        |
-| `shippingAddress` | object `{ fullName 2–100, phone, provinceCode, wardCode, line1 5–200 }`; bắt buộc nếu không có `addressId`; `provinceName/wardName` do server điền |
-| `shippingMethod`  | `STANDARD` \| `EXPRESS` (bắt buộc)                                                                                                                 |
-| `paymentMethod`   | `COD` \| `VNPAY` \| `STRIPE` \| `MOMO` \| `BANK_TRANSFER` (bắt buộc); phương thức online chưa bật -> 409 `PAYMENT_METHOD_UNAVAILABLE` (xem §13.0, §13.1)                        |
-| `couponCode`      | string, tùy chọn; không gửi thì dùng mã trong giỏ                                                                                                  |
-| `note`            | string <= 500, tùy chọn                                                                                                                            |
-| `acceptTerms`     | phải là `true`                                                                                                                                     |
-| `expectedTotal`   | int, tùy chọn; khác `grandTotal` server tính -> 409 `PRICE_CHANGED` (`details`: xem dưới)                                                          |
-| `captchaToken`    | string <= 2048, tùy chọn; **bắt buộc với khách vãng lai khi captcha bật** (`contactCaptcha` khác `null`, §14.9), bỏ qua khi tắt hoặc khi đã đăng nhập (D-057)  |
+| Trường            | Kiểu / ràng buộc                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contact.email`   | email; bắt buộc với guest; user mặc định email tài khoản                                                                                                      |
+| `contact.phone`   | SĐT hợp lệ; bắt buộc với guest; user mặc định SĐT địa chỉ nhận                                                                                                |
+| `addressId`       | string, chỉ user đăng nhập; thay cho `shippingAddress` (người khác -> 404; guest gửi -> 401 `UNAUTHORIZED`)                                                   |
+| `shippingAddress` | object `{ fullName 2–100, phone, provinceCode, wardCode, line1 5–200 }`; bắt buộc nếu không có `addressId`; `provinceName/wardName` do server điền            |
+| `shippingMethod`  | `STANDARD` \| `EXPRESS` (bắt buộc)                                                                                                                            |
+| `paymentMethod`   | `COD` \| `VNPAY` \| `STRIPE` \| `MOMO` \| `BANK_TRANSFER` (bắt buộc); phương thức online chưa bật -> 409 `PAYMENT_METHOD_UNAVAILABLE` (xem §13.0, §13.1)      |
+| `couponCode`      | string, tùy chọn; không gửi thì dùng mã trong giỏ                                                                                                             |
+| `note`            | string <= 500, tùy chọn                                                                                                                                       |
+| `acceptTerms`     | phải là `true`                                                                                                                                                |
+| `expectedTotal`   | int, tùy chọn; khác `grandTotal` server tính -> 409 `PRICE_CHANGED` (`details`: xem dưới)                                                                     |
+| `captchaToken`    | string <= 2048, tùy chọn; **bắt buộc với khách vãng lai khi captcha bật** (`contactCaptcha` khác `null`, §14.9), bỏ qua khi tắt hoặc khi đã đăng nhập (D-057) |
 
 Ví dụ:
 
@@ -1207,7 +1352,11 @@ Làm rõ 0.4: `code` được trim + uppercase; sai định dạng `^BB-\d{6}-[2
       "trackingNumber": "BBL-20261112-K5AVT2",
       "simulated": true,
       "events": [
-        { "code": "HANDOVER", "label": "Đã bàn giao cho đơn vị vận chuyển", "at": "2026-11-12T03:00:00.000Z" }
+        {
+          "code": "HANDOVER",
+          "label": "Đã bàn giao cho đơn vị vận chuyển",
+          "at": "2026-11-12T03:00:00.000Z"
+        }
       ]
     },
     "cancelReason": null,
@@ -1268,11 +1417,11 @@ Không có hãng vận chuyển thật và không có bảng mới. Hai "hãng" 
 
 `shipment` (trong `Order`, `TrackedOrder`, `AdminOrder`): `{ carrier, trackingNumber, simulated: true, events[] }` với `events[] = { code, label, at (ISO) }`, tăng dần theo `at`, chỉ gồm mốc có `at <= now`. Hàm thuần `buildShipmentEvents({ history, etaTo, deliveredAt, now })`. Gọi `s` là thời điểm vào `SHIPPING` lần đầu (`OrderStatusHistory`):
 
-| `code`             | Nhãn                              | Thời điểm                                                                 |
-| ------------------ | --------------------------------- | ------------------------------------------------------------------------- |
-| `HANDOVER`         | Đã bàn giao cho đơn vị vận chuyển | `s`                                                                       |
-| `PICKED_UP`        | Đã lấy hàng                       | `s + 2 giờ`                                                               |
-| `IN_TRANSIT`       | Đang trung chuyển                 | chính giữa `PICKED_UP` và `OUT_FOR_DELIVERY`                              |
+| `code`             | Nhãn                              | Thời điểm                                                                    |
+| ------------------ | --------------------------------- | ---------------------------------------------------------------------------- |
+| `HANDOVER`         | Đã bàn giao cho đơn vị vận chuyển | `s`                                                                          |
+| `PICKED_UP`        | Đã lấy hàng                       | `s + 2 giờ`                                                                  |
+| `IN_TRANSIT`       | Đang trung chuyển                 | chính giữa `PICKED_UP` và `OUT_FOR_DELIVERY`                                 |
 | `OUT_FOR_DELIVERY` | Đang giao hàng đến bạn            | `max(08:00 VN ngày etaTo, s + 4 giờ)`; đơn cũ không có `etaTo`: `s + 24 giờ` |
 
 Mốc THẬT theo lịch sử sau lần `SHIPPING` đầu: `FAILED_DELIVERY` ("Giao hàng không thành công"), `REDELIVERING` ("Giao lại đơn hàng", khi `FAILED_DELIVERY -> SHIPPING`), `DELIVERED` ("Giao hàng thành công", lúc `deliveredAt`), `RETURNED`, `CANCELLED`. Mọi mốc giả có `at` >= mốc thật kết thúc đầu tiên (giao thành công/không thành công/hoàn/hủy) bị cắt. Trạng thái đơn thật vẫn do Staff đổi; hệ thống KHÔNG tự chuyển `DELIVERED`. FE phải ghi rõ "Hành trình mô phỏng (giả lập)".
@@ -1316,25 +1465,25 @@ Mốc THẬT theo lịch sử sau lần `SHIPPING` đầu: `FAILED_DELIVERY` ("G
 
 **Nguồn sự thật cho `canTransition(from, to, actor)`.** Actor: `CUSTOMER` (chủ đơn hoặc guest đã xác thực qua SĐT), `STAFF`, `ADMIN` (STAFF/ADMIN gọi chung là _Staff+_), `SYSTEM` (job, IPN/webhook). Mọi chuyển trạng thái ghi `OrderStatusHistory`, và dùng `UPDATE ... WHERE status = from` (optimistic) để an toàn khi đồng thời. Chuyển sai (kể cả cùng trạng thái) -> 409 `INVALID_STATUS_TRANSITION`.
 
-| #   | Từ                 | Đến                | Ai                                         | Điều kiện / tác dụng phụ                                                                                                                      |
-| --- | ------------------ | ------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | (tạo)              | `PENDING`          | SYSTEM (khi `POST /orders`, COD)           | Trừ kho; giữ lượt mã (nếu có)                                                                                                                 |
-| 0'  | (tạo)              | `PENDING_PAYMENT`  | SYSTEM (online)                            | Trừ kho, giữ lượt mã (nếu có), `expiresAt = now + 15'`                                                                                        |
-| 1   | `PENDING_PAYMENT`  | `CONFIRMED`        | SYSTEM                                     | IPN/return VNPay có chữ ký, webhook hoặc sync Stripe hợp lệ (số tiền khớp): `paymentStatus=PAID`, `paidAt`. Thực hiện ở hàm xử lý chung §13.5 |
-| 2   | `PENDING_PAYMENT`  | `CANCELLED`        | SYSTEM (quá `expiresAt`), CUSTOMER, Staff+ | Hoàn kho (`ORDER_RELEASE`); hoàn lượt mã                                                                                                      |
-| 3   | `PENDING`          | `CONFIRMED`        | Staff+                                     | `confirmedAt`                                                                                                                                 |
+| #   | Từ                 | Đến                | Ai                                           | Điều kiện / tác dụng phụ                                                                                                                                                                               |
+| --- | ------------------ | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0   | (tạo)              | `PENDING`          | SYSTEM (khi `POST /orders`, COD)             | Trừ kho; giữ lượt mã (nếu có)                                                                                                                                                                          |
+| 0'  | (tạo)              | `PENDING_PAYMENT`  | SYSTEM (online)                              | Trừ kho, giữ lượt mã (nếu có), `expiresAt = now + 15'`                                                                                                                                                 |
+| 1   | `PENDING_PAYMENT`  | `CONFIRMED`        | SYSTEM                                       | IPN/return VNPay có chữ ký, webhook hoặc sync Stripe hợp lệ (số tiền khớp): `paymentStatus=PAID`, `paidAt`. Thực hiện ở hàm xử lý chung §13.5                                                          |
+| 2   | `PENDING_PAYMENT`  | `CANCELLED`        | SYSTEM (quá `expiresAt`), CUSTOMER, Staff+   | Hoàn kho (`ORDER_RELEASE`); hoàn lượt mã                                                                                                                                                               |
+| 3   | `PENDING`          | `CONFIRMED`        | Staff+                                       | `confirmedAt`                                                                                                                                                                                          |
 | 4   | `PENDING`          | `CANCELLED`        | CUSTOMER, Staff+, SYSTEM (chỉ job COD guest) | Hoàn kho; hoàn lượt mã; `cancelReason`. SYSTEM: job hủy đơn COD khách vãng lai (`userId` null) quá `GUEST_COD_HOLD_HOURS` (48 giờ) chưa xác nhận, lý do "Quá hạn xác nhận đơn", `actorId` null (D-057) |
-| 5   | `CONFIRMED`        | `PROCESSING`       | Staff+                                     | Đang đóng gói                                                                                                                                 |
-| 6   | `CONFIRMED`        | `CANCELLED`        | CUSTOMER, Staff+                           | Hoàn kho; hoàn lượt mã; nếu đã `PAID` online cần hoàn tiền thủ công                                                                           |
-| 7   | `PROCESSING`       | `SHIPPING`         | Staff+                                     | `trackingNumber`/`carrier` tùy chọn (0.21, D-062): để trống thì server sinh mã vận đơn giả + hãng giả lập (§9.7)                              |
-| 8   | `PROCESSING`       | `CANCELLED`        | Staff+ (bắt buộc `note`)                   | Hoàn kho; hoàn lượt mã                                                                                                                        |
-| 9   | `SHIPPING`         | `DELIVERED`        | Staff+                                     | `deliveredAt`; COD -> `paymentStatus=PAID`, `paidAt`; `soldCount += qty`                                                                      |
-| 10  | `SHIPPING`         | `FAILED_DELIVERY`  | Staff+                                     | Ghi lý do                                                                                                                                     |
-| 11  | `FAILED_DELIVERY`  | `SHIPPING`         | Staff+                                     | Giao lại; có thể cập nhật `trackingNumber`/`carrier` (D-002)                                                                                  |
-| 12  | `FAILED_DELIVERY`  | `CANCELLED`        | Staff+                                     | Hoàn kho (hàng hoàn về); hoàn lượt mã                                                                                                         |
-| 13  | `DELIVERED`        | `RETURN_REQUESTED` | CUSTOMER (trong 7 ngày)                    | **v2** – chưa triển khai                                                                                                                      |
-| 14  | `RETURN_REQUESTED` | `RETURNED`         | Staff+                                     | **v2**; `soldCount -= qty`, hoàn kho nếu hàng nhập lại                                                                                        |
-| 15  | `RETURN_REQUESTED` | `DELIVERED`        | Staff+                                     | **v2** – từ chối đổi trả                                                                                                                      |
+| 5   | `CONFIRMED`        | `PROCESSING`       | Staff+                                       | Đang đóng gói                                                                                                                                                                                          |
+| 6   | `CONFIRMED`        | `CANCELLED`        | CUSTOMER, Staff+                             | Hoàn kho; hoàn lượt mã; nếu đã `PAID` online cần hoàn tiền thủ công                                                                                                                                    |
+| 7   | `PROCESSING`       | `SHIPPING`         | Staff+                                       | `trackingNumber`/`carrier` tùy chọn (0.21, D-062): để trống thì server sinh mã vận đơn giả + hãng giả lập (§9.7)                                                                                       |
+| 8   | `PROCESSING`       | `CANCELLED`        | Staff+ (bắt buộc `note`)                     | Hoàn kho; hoàn lượt mã                                                                                                                                                                                 |
+| 9   | `SHIPPING`         | `DELIVERED`        | Staff+                                       | `deliveredAt`; COD -> `paymentStatus=PAID`, `paidAt`; `soldCount += qty`                                                                                                                               |
+| 10  | `SHIPPING`         | `FAILED_DELIVERY`  | Staff+                                       | Ghi lý do                                                                                                                                                                                              |
+| 11  | `FAILED_DELIVERY`  | `SHIPPING`         | Staff+                                       | Giao lại; có thể cập nhật `trackingNumber`/`carrier` (D-002)                                                                                                                                           |
+| 12  | `FAILED_DELIVERY`  | `CANCELLED`        | Staff+                                       | Hoàn kho (hàng hoàn về); hoàn lượt mã                                                                                                                                                                  |
+| 13  | `DELIVERED`        | `RETURN_REQUESTED` | CUSTOMER (trong 7 ngày)                      | **v2** – chưa triển khai                                                                                                                                                                               |
+| 14  | `RETURN_REQUESTED` | `RETURNED`         | Staff+                                       | **v2**; `soldCount -= qty`, hoàn kho nếu hàng nhập lại                                                                                                                                                 |
+| 15  | `RETURN_REQUESTED` | `DELIVERED`        | Staff+                                       | **v2** – từ chối đổi trả                                                                                                                                                                               |
 
 Mọi chuyển sang `CANCELLED`: hoàn kho + hoàn lượt mã trong cùng transaction.
 
@@ -1349,7 +1498,7 @@ Quyền: S = Staff+ (STAFF hoặc ADMIN), AD = Admin. Quyết định nền: D-0
 - **Chặn quyền ở cấp router.** Mọi `/admin/*` mount dưới một router dùng `requireAuth` + `requireStaff`; role luôn đọc lại từ DB mỗi request (§1). Thiếu/sai token -> 401 `UNAUTHORIZED`; CUSTOMER -> 403 `FORBIDDEN`; user DISABLED -> 403 `ACCOUNT_DISABLED`. Endpoint ghi chú **Admin** thêm `requireAdmin` (STAFF -> 403 `FORBIDDEN`).
 - **Bắt buộc 2FA cho Admin (0.25, D-070).** Sau `requireAuth` + `requireStaff`, nếu env `REQUIRE_ADMIN_2FA=true` và người gọi là `ADMIN` chưa bật 2FA -> 403 `ADMIN_TWO_FACTOR_REQUIRED` ở MỌI `/admin/*` (đọc cờ và trạng thái 2FA mỗi request, có hiệu lực ngay). `STAFF` không bị áp. Mặc định tắt.
 - Admin xem được `stock` chính xác và `id` nội bộ. Phân trang theo §1. Tài nguyên không tồn tại -> 404 `NOT_FOUND`. ID trong path phải là chuỗi 1–50 ký tự `[a-z0-9]` (cuid), sai định dạng -> 404.
-- **Audit log (FR-ADM-11).** MỌI thao tác ghi của admin ghi 1 dòng `AuditLog` trong CÙNG transaction với thay đổi: `actorId`, `action`, `entity`, `entityId`, `diff`, `ip` (`req.ip`). `diff` chỉ chứa trường thay đổi, dạng `{ "field": [old, new] }`; tạo mới: `{ "field": [null, new] }` cho các trường chính. Không chứa mật khẩu/token; với đơn hàng không ghi địa chỉ/SĐT. Danh sách `action`: `order.status`, `inventory.adjust`, `product.create|update|delete`, `variant.create|update|delete`, `image.create|update|delete|reorder`, `category.create|update|delete`, `brand.create|update|delete`, `upload.create`; từ 0.6 thêm `coupon.create|update|delete`, `payment.refund` (§13) và `payment.late` (actorId null, hệ thống ghi, §13.5); từ 0.7 thêm `review.hide|show|reply|reply_delete` (§14.1) và `product.restore` (§14.6); từ 0.8 thêm `settings.update` (§14.9), `user.status|role` (§14.10) và `contact.update` (§14.11); từ 0.17 thêm `analytics.export` (entity `analytics`, §16.4); từ 0.22 thêm `user.2fa.enable|disable|backup_regenerate|backup_used|reset` (entity `User`, §6.5, §5.9, §14.10; `actorId` là chính user, trừ `reset` là Admin).
+- **Audit log (FR-ADM-11).** MỌI thao tác ghi của admin ghi 1 dòng `AuditLog` trong CÙNG transaction với thay đổi: `actorId`, `action`, `entity`, `entityId`, `diff`, `ip` (`req.ip`). `diff` chỉ chứa trường thay đổi, dạng `{ "field": [old, new] }`; tạo mới: `{ "field": [null, new] }` cho các trường chính. Không chứa mật khẩu/token; với đơn hàng không ghi địa chỉ/SĐT. Danh sách `action`: `order.status`, `inventory.adjust`, `product.create|update|delete`, `variant.create|update|delete`, `image.create|update|delete|reorder`, `category.create|update|delete`, `brand.create|update|delete`, `upload.create`; từ 0.6 thêm `coupon.create|update|delete`, `payment.refund` (§13) và `payment.late` (actorId null, hệ thống ghi, §13.5); từ 0.7 thêm `review.hide|show|reply|reply_delete` (§14.1) và `product.restore` (§14.6); từ 0.8 thêm `settings.update` (§14.9), `user.status|role` (§14.10) và `contact.update` (§14.11); từ 0.17 thêm `analytics.export` (entity `analytics`, §16.4); từ 0.22 thêm `user.2fa.enable|disable|backup_regenerate|backup_used|reset` (entity `User`, §6.5, §5.9, §14.10; `actorId` là chính user, trừ `reset` là Admin); **từ 0.30 (D-089) thêm sự kiện xác thực** (entity `User`, `entityId` = id tài khoản, `actorId` = CHÍNH tài khoản đó kể cả khi người thực hiện chưa xác thực; có `ip`; ghi cùng transaction với thay đổi): `auth.login.failed` (sai mật khẩu của user thật; `diff: { failedLoginCount: [trước, sau] }`), `auth.account.locked` (`diff: { lockedUntil: [null, ISO] }`), `auth.login.succeeded` (chỉ STAFF/ADMIN; `diff: { method: [null, "password"|"totp"|"backup"] }`), `auth.password.reset` và `auth.password.changed` (`diff: { revokedTokens: [null, n] }`), `auth.refresh.reuse_detected` (`diff: { familyId, reason: "reuse"|"concurrent", revokedTokens }`), `auth.2fa.failed` (`diff: { failedLoginCount }`). KHÔNG bao giờ chứa mật khẩu, token, mã 2FA hay email nhập vào; email không ứng với user thật không tạo bản ghi. Job nền hằng ngày xóa các bản ghi `auth.*` cũ hơn `AUTH_AUDIT_RETENTION_DAYS` ngày (mặc định 90, `0` = tắt); audit thao tác admin và `user.2fa.*` không bao giờ bị xóa. Lọc theo `actionPrefix=auth.` (§14.4).
 - **Rate limit.** Chung 100/phút/IP (§1); `POST /admin/uploads` thêm 30/phút/IP (store riêng); từ 0.17 `GET /admin/analytics/export` thêm 10/phút/IP (store riêng, §16.4).
 - **Không cache.** Mọi response admin có `Cache-Control: no-store`.
 - Ngày lọc `from`, `to` dạng `YYYY-MM-DD`, tính theo giờ Việt Nam (UTC+7), bao gồm cả hai đầu, yêu cầu `from <= to`, sai -> 400 `VALIDATION_ERROR`.
@@ -1659,7 +1808,7 @@ Mọi thao tác ảnh trả 200 `{ data: images[] }` (danh sách ảnh mới nh�
 
 #### `POST /admin/uploads` – Staff (30/phút/IP)
 
-Body là file nhị phân thô; header `Content-Type` ∈ `image/jpeg`, `image/png`, `image/webp`; tối đa 5 MB. Server kiểm magic bytes khớp `Content-Type` (JPEG `FF D8 FF`; PNG `89 50 4E 47 0D 0A 1A 0A`; WebP `RIFF....WEBP`). Sai loại/không khớp -> 400 `VALIDATION_ERROR` (field `file`, "Chỉ chấp nhận ảnh JPG, PNG hoặc WebP"); quá 5 MB -> 413 `PAYLOAD_TOO_LARGE`. File lưu tại `backend/uploads/products/<yyyy>/<mm>/<32 hex ngẫu nhiên>.<jpg|png|webp>` (không dùng tên file client). Response 201:
+Body là file nhị phân thô; header `Content-Type` ∈ `image/jpeg`, `image/png`, `image/webp`; tối đa 5 MB. Server kiểm magic bytes khớp `Content-Type` (JPEG `FF D8 FF`; PNG `89 50 4E 47 0D 0A 1A 0A`; WebP `RIFF....WEBP`). Sai loại/không khớp -> 400 `VALIDATION_ERROR` (field `file`, "Chỉ chấp nhận ảnh JPG, PNG hoặc WebP"); quá 5 MB -> 413 `PAYLOAD_TOO_LARGE`. **Từ 0.31 (D-093) server MÃ HÓA LẠI ảnh, không lưu byte gốc:** (1) giải mã bằng sharp với trần 40 megapixel (vượt -> 400 `VALIDATION_ERROR`, field `file`, "Ảnh có quá nhiều điểm ảnh (tối đa 40 megapixel)") và chế độ nghiêm ngặt (ảnh cụt/hỏng -> 400 như trên); (2) định dạng thật phải trùng `Content-Type` (JPEG gửi với `image/png` -> 400); (3) xoay theo EXIF Orientation rồi bỏ toàn bộ metadata (EXIF kể cả GPS, ICC, XMP, comment) và mọi dữ liệu nối sau ảnh (ZIP/HTML/PHP nối đuôi không còn trong tệp lưu); (4) cạnh dài > 2560 px thì thu nhỏ về 2560 px giữ tỉ lệ, ảnh nhỏ hơn không bị phóng to; (5) mã hóa cùng định dạng (JPEG/WebP quality 85, PNG không mất dữ liệu); WebP động chỉ giữ khung đầu. File lưu tại `backend/uploads/products/<yyyy>/<mm>/<32 hex ngẫu nhiên>.<jpg|png|webp>` (không dùng tên file client). Response 201 (`size` là kích thước tệp đã lưu):
 
 ```json
 {
@@ -1699,11 +1848,38 @@ Quy tắc đọc: ô bắt đầu bằng `'` (một hay nhiều) rồi tới `=`
     "fingerprint": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "fileName": "san-pham.csv",
     "canApply": false,
-    "summary": { "rows": 3, "create_product": 1, "create_variant": 0, "update_variant": 1, "update_product": 0, "unchanged": 0, "error": 1 },
+    "summary": {
+      "rows": 3,
+      "create_product": 1,
+      "create_variant": 0,
+      "update_variant": 1,
+      "update_product": 0,
+      "unchanged": 0,
+      "error": 1
+    },
     "entries": [
-      { "line": 2, "action": "create_product", "productSlug": "ca-phe-moi", "sku": "CPM-1" },
-      { "line": 3, "action": "update_variant", "productSlug": "ca-phe-a", "sku": "CPA-1", "changes": ["price", "stock"] },
-      { "line": 4, "action": "error", "productSlug": "ca-phe-b", "sku": "CPB-1", "errors": [{ "field": "price", "message": "Giá phải là số nguyên không âm" }] }
+      {
+        "line": 2,
+        "action": "create_product",
+        "productSlug": "ca-phe-moi",
+        "sku": "CPM-1"
+      },
+      {
+        "line": 3,
+        "action": "update_variant",
+        "productSlug": "ca-phe-a",
+        "sku": "CPA-1",
+        "changes": ["price", "stock"]
+      },
+      {
+        "line": 4,
+        "action": "error",
+        "productSlug": "ca-phe-b",
+        "sku": "CPB-1",
+        "errors": [
+          { "field": "price", "message": "Giá phải là số nguyên không âm" }
+        ]
+      }
     ]
   }
 }
@@ -1720,8 +1896,23 @@ Quy tắc đọc: ô bắt đầu bằng `'` (một hay nhiều) rồi tới `=`
   "data": {
     "fingerprint": "9f86d081...",
     "fileName": "san-pham.csv",
-    "summary": { "rows": 2, "create_product": 1, "create_variant": 0, "update_variant": 1, "update_product": 0, "unchanged": 0, "error": 0 },
-    "applied": { "productsCreated": 1, "productsUpdated": 0, "variantsCreated": 1, "variantsUpdated": 1, "stockMovements": 2, "unchanged": 0 }
+    "summary": {
+      "rows": 2,
+      "create_product": 1,
+      "create_variant": 0,
+      "update_variant": 1,
+      "update_product": 0,
+      "unchanged": 0,
+      "error": 0
+    },
+    "applied": {
+      "productsCreated": 1,
+      "productsUpdated": 0,
+      "variantsCreated": 1,
+      "variantsUpdated": 1,
+      "stockMovements": 2,
+      "unchanged": 0
+    }
   }
 }
 ```
@@ -1923,7 +2114,7 @@ Quyền Staff; xóa chỉ Admin. Phân trang theo §1. ID trong path theo §12.0
 
 | Trường                       | Ràng buộc                                                                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `code`                       | trim + uppercase, `^[A-Z0-9_-]{3,30}$`, **không bắt đầu bằng `-`** (từ 0.18; mã cũ dạng `-...` vẫn dùng được); trùng -> 409 `COUPON_CODE_TAKEN`                                                                                                  |
+| `code`                       | trim + uppercase, `^[A-Z0-9_-]{3,30}$`, **không bắt đầu bằng `-`** (từ 0.18; mã cũ dạng `-...` vẫn dùng được); trùng -> 409 `COUPON_CODE_TAKEN`                           |
 | `type`                       | `PERCENT` \| `FIXED` \| `FREESHIP`                                                                                                                                        |
 | `value`                      | int, theo CHECK `Coupon_value_valid` (`db-schema.md` §4): PERCENT 1–100; FIXED > 0 và <= 100.000.000 (trần do tầng ứng dụng, CHECK DB chỉ yêu cầu > 0); FREESHIP luôn `0` |
 | `maxDiscount`                | int > 0 hoặc `null`; chỉ cho PERCENT/FREESHIP, gửi với FIXED -> 400 `VALIDATION_ERROR`                                                                                    |
@@ -1957,7 +2148,14 @@ Chỉ tồn tại khi `PAYMENT_MOCKS_ENABLED=true`; tắt thì mọi đường d
 Rate limit 30/phút/IP. Body:
 
 ```json
-{ "params": { "vnp_TmnCode": "BEANBOXDEMO", "vnp_TxnRef": "...", "vnp_SecureHash": "..." }, "result": "success" }
+{
+  "params": {
+    "vnp_TmnCode": "BEANBOXDEMO",
+    "vnp_TxnRef": "...",
+    "vnp_SecureHash": "..."
+  },
+  "result": "success"
+}
 ```
 
 `params` là NGUYÊN các tham số (chuỗi) FE nhận trên URL cổng giả; `result` = `success` | `failed` | `cancel`. Server (1) kiểm chữ ký của `params` bằng khóa mock (sai hoặc `vnp_TmnCode`/`partnerCode` lạ -> 400 `PAYMENT_SIGNATURE_INVALID`; body sai kiểu -> 400 `VALIDATION_ERROR`), (2) dựng callback giả như nhà cung cấp thật gọi IPN (VNPay: success `vnp_ResponseCode`/`vnp_TransactionStatus` = `00`/`00`, failed `51`/`02`, cancel `24`/`02`; MoMo: success `resultCode` 0, failed 1001, cancel 1006) và ký lại bằng khóa mock, (3) gọi TRỰC TIẾP đúng hàm xử lý IPN thật (`handleVnpayIpn`/`handleMomoIpn` -> `applyPaymentResult`, §13.5; không có đường tắt vào DB) và (4) trả 200 `{ "data": { "returnUrl": "<trang kết quả FE đã ký>" } }`. FE chỉ điều hướng nếu `returnUrl` cùng origin và đúng `/thanh-toan/ket-qua`. Lỗi khác: 404 `NOT_FOUND` (cổng giả tắt hoặc không thấy giao dịch), 400 `VALIDATION_ERROR` (số tiền lệch, như §13.3), 429.
@@ -2219,14 +2417,14 @@ Quyết định: D-021. Chỉ **Admin** (cả `GET` và `PUT /admin/settings`; S
 | Key                               | Giá trị / ràng buộc                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `shipping.rates`                  | `{ inner: { STANDARD, EXPRESS }, other: { STANDARD, EXPRESS } }`, mỗi giá trị số nguyên 0–1.000.000                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `shipping.eta`                    | (0.21, D-062) `{ inner: { STANDARD, EXPRESS }, other: { STANDARD, EXPRESS } }`, mỗi phần tử `{ minDays, maxDays }` số nguyên 0–30 và `minDays <= maxDays` (sai -> 400, `details[].field` ví dụ `shipping.eta.inner.STANDARD.minDays`). Mặc định nội thành Tiêu chuẩn 1–2, Nhanh 0–1; ngoài nội thành Tiêu chuẩn 3–5, Nhanh 1–3. Có trong `GET /settings/public` (`shipping.eta`, để trang chính sách vận chuyển nói đúng số ngày) |
+| `shipping.eta`                    | (0.21, D-062) `{ inner: { STANDARD, EXPRESS }, other: { STANDARD, EXPRESS } }`, mỗi phần tử `{ minDays, maxDays }` số nguyên 0–30 và `minDays <= maxDays` (sai -> 400, `details[].field` ví dụ `shipping.eta.inner.STANDARD.minDays`). Mặc định nội thành Tiêu chuẩn 1–2, Nhanh 0–1; ngoài nội thành Tiêu chuẩn 3–5, Nhanh 1–3. Có trong `GET /settings/public` (`shipping.eta`, để trang chính sách vận chuyển nói đúng số ngày)                                                                            |
 | `shipping.innerCityProvinceCodes` | Mảng tối đa 34 phần tử, mỗi mã `^\d{2}$` và phải tồn tại trong danh mục tỉnh (§7); server bỏ trùng; có thể rỗng                                                                                                                                                                                                                                                                                                                                                                                              |
 | `shipping.innerCityWardCodes`     | Mảng tối đa 500 phần tử, mỗi mã `^\d{5}$` và phải tồn tại trong danh mục phường; server bỏ trùng                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `shipping.freeShippingThreshold`  | Số nguyên 0–100.000.000                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `shipping.weightSurcharge`        | `{ freeGram 0–100.000, stepGram 1–100.000, feePerStep 0–1.000.000 }` (số nguyên; shape như `db-schema.md` §6)                                                                                                                                                                                                                                                                                                                                                                                                |
 | `order.paymentExpiryMinutes`      | Số nguyên 5–120                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `store.contact`                   | `{ name 1–100, email hợp lệ <= 254 (lowercase), phone "" hoặc SĐT chuẩn hóa D-007, address 0–300 }`; `name`/`address` không chứa ký tự điều khiển (CR/LF...)                                                                                                                                                                                                                                                                                                                                                 |
-| `payment.bankTransfer`            | (0.20, D-061) `{ bankBin ^\d{6}$, bankName 1–100, accountNo ^\d{6,19}$, accountName 1–100 }`; tên không chứa ký tự điều khiển. Mặc định `{ 999999, "Ngân hàng demo (không có thật)", "0123456789", "BEANBOX DEMO" }` (BIN 999999 = tài khoản demo). KHÔNG nằm trong `GET /settings/public` |
+| `payment.bankTransfer`            | (0.20, D-061) `{ bankBin ^\d{6}$, bankName 1–100, accountNo ^\d{6,19}$, accountName 1–100 }`; tên không chứa ký tự điều khiển. Mặc định `{ 999999, "Ngân hàng demo (không có thật)", "0123456789", "BEANBOX DEMO" }` (BIN 999999 = tài khoản demo). KHÔNG nằm trong `GET /settings/public`                                                                                                                                                                                                                   |
 | `home.banners`                    | Mảng tối đa 5 phần tử `{ imageUrl, alt 1–200, title 0–100, subtitle 0–200, href, isActive }`. `imageUrl` CHỈ chấp nhận đường dẫn tương đối `/uploads/...` theo quy tắc (a) của §12.3 (không nhận `https://` ngoài vì CSP `img-src 'self'` và `next/image` chỉ cho ảnh nội bộ). `href` là `null` hoặc đường dẫn tương đối bắt đầu bằng `/`, không bắt đầu bằng `//`, không chứa `\` hay ký tự điều khiển, <= 300 ký tự (không nhận URL ngoài để tránh open redirect/link lạ từ trang chủ). `isActive` boolean |
 
 Giá trị ĐỌC từ DB được kiểm theo schema nới hơn (giá trị cũ hợp lệ trước đây không làm hỏng tính giá); giá trị DB sai định dạng thì dùng mặc định và log cảnh báo (chỉ tên key).
@@ -2246,8 +2444,14 @@ Giá trị ĐỌC từ DB được kiểm theo schema nới hơn (giá trị cũ
         "other": { "STANDARD": 35000, "EXPRESS": 55000 }
       },
       "eta": {
-        "inner": { "STANDARD": { "minDays": 1, "maxDays": 2 }, "EXPRESS": { "minDays": 0, "maxDays": 1 } },
-        "other": { "STANDARD": { "minDays": 3, "maxDays": 5 }, "EXPRESS": { "minDays": 1, "maxDays": 3 } }
+        "inner": {
+          "STANDARD": { "minDays": 1, "maxDays": 2 },
+          "EXPRESS": { "minDays": 0, "maxDays": 1 }
+        },
+        "other": {
+          "STANDARD": { "minDays": 3, "maxDays": 5 },
+          "EXPRESS": { "minDays": 1, "maxDays": 3 }
+        }
       },
       "freeShippingThreshold": 500000,
       "innerCityWardCount": 0,
@@ -2430,8 +2634,24 @@ Kiểm tra (400 `VALIDATION_ERROR`, `details: [{ field, message }]`, định d�
       "grossMargin": { "current": 0.3214, "previous": 0.5, "changePts": -17.9 },
       "costCoverage": { "current": 0.8571, "previous": 1, "changePts": -14.3 }
     },
-    "series": [{ "start": "2026-10-22", "end": "2026-10-22", "revenue": 0, "paidOrders": 0, "ordersPlaced": 0 }],
-    "previousSeries": [{ "start": "2026-09-22", "end": "2026-09-22", "revenue": 0, "paidOrders": 0, "ordersPlaced": 0 }],
+    "series": [
+      {
+        "start": "2026-10-22",
+        "end": "2026-10-22",
+        "revenue": 0,
+        "paidOrders": 0,
+        "ordersPlaced": 0
+      }
+    ],
+    "previousSeries": [
+      {
+        "start": "2026-09-22",
+        "end": "2026-09-22",
+        "revenue": 0,
+        "paidOrders": 0,
+        "ordersPlaced": 0
+      }
+    ],
     "generatedAt": "2026-11-20T05:00:00.000Z"
   }
 }
@@ -2460,7 +2680,12 @@ Từ 0.15 (D-051). Cả ba endpoint chỉ ADMIN, `no-store`, dùng **cùng `from
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "previousRange": { "from": "2026-09-22", "to": "2026-10-21" },
     "dimension": "category",
     "basis": "item",
@@ -2498,7 +2723,12 @@ Từ 0.15 (D-051). Cả ba endpoint chỉ ADMIN, `no-store`, dùng **cùng `from
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "sort": "revenue",
     "limit": 10,
     "items": [
@@ -2533,7 +2763,12 @@ Từ 0.15 (D-051). Cả ba endpoint chỉ ADMIN, `no-store`, dùng **cùng `from
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "sort": "revenue",
     "limit": 10,
     "items": [
@@ -2567,14 +2802,27 @@ Từ 0.16 (D-052). Ba endpoint chỉ ADMIN, `no-store`, lỗi 400 theo §1 (`det
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "previousRange": { "from": "2026-09-22", "to": "2026-10-21" },
     "buyers": { "current": 40, "previous": 32, "changePct": 25 },
     "firstTime": { "current": 25, "previous": 20, "changePct": 25 },
     "returning": { "current": 15, "previous": 12, "changePct": 25 },
     "repeatRate": { "current": 0.175, "previous": 0.15, "changePts": 2.5 },
-    "firstTimeRevenue": { "current": 9000000, "previous": 0, "changePct": null },
-    "returningRevenue": { "current": 6000000, "previous": 5000000, "changePct": 20 },
+    "firstTimeRevenue": {
+      "current": 9000000,
+      "previous": 0,
+      "changePct": null
+    },
+    "returningRevenue": {
+      "current": 6000000,
+      "previous": 5000000,
+      "changePct": 20
+    },
     "generatedAt": "2026-11-20T05:00:00.000Z"
   }
 }
@@ -2591,14 +2839,34 @@ Từ 0.16 (D-052). Ba endpoint chỉ ADMIN, `no-store`, lỗi 400 theo §1 (`det
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "previousRange": { "from": "2026-09-22", "to": "2026-10-21" },
     "cancellations": {
       "total": { "current": 10, "previous": 5, "changePct": 100 },
       "byType": [
-        { "type": "customer", "label": "Khách hủy", "current": 4, "previous": 2 },
-        { "type": "store", "label": "Cửa hàng hủy", "current": 3, "previous": 1 },
-        { "type": "expired", "label": "Hết hạn tự động", "current": 2, "previous": 2 },
+        {
+          "type": "customer",
+          "label": "Khách hủy",
+          "current": 4,
+          "previous": 2
+        },
+        {
+          "type": "store",
+          "label": "Cửa hàng hủy",
+          "current": 3,
+          "previous": 1
+        },
+        {
+          "type": "expired",
+          "label": "Hết hạn tự động",
+          "current": 2,
+          "previous": 2
+        },
         { "type": "unknown", "label": "Không rõ", "current": 1, "previous": 0 }
       ]
     },
@@ -2619,7 +2887,12 @@ Từ 0.16 (D-052). Ba endpoint chỉ ADMIN, `no-store`, lỗi 400 theo §1 (`det
       "pendingOver24h": {
         "count": 2,
         "oldest": [
-          { "code": "BB-261101-AAAA", "createdAt": "2026-11-18T03:00:00.000Z", "grandTotal": 320000, "waitingHours": 50 }
+          {
+            "code": "BB-261101-AAAA",
+            "createdAt": "2026-11-18T03:00:00.000Z",
+            "grandTotal": 320000,
+            "waitingHours": 50
+          }
         ]
       },
       "needsRefund": 1,
@@ -2653,14 +2926,30 @@ Từ 0.16 (D-052). Ba endpoint chỉ ADMIN, `no-store`, lỗi 400 theo §1 (`det
 {
   "data": {
     "summary": {
-      "variants": 30, "outOfStock": 2, "lowStock": 1, "stockUnits": 400,
-      "stockValue": 38000000, "stockCostValue": 23000000, "variantsWithoutCost": 3,
-      "slowMovers": 1, "slowMoversValue": 2000000
+      "variants": 30,
+      "outOfStock": 2,
+      "lowStock": 1,
+      "stockUnits": 400,
+      "stockValue": 38000000,
+      "stockCostValue": 23000000,
+      "variantsWithoutCost": 3,
+      "slowMovers": 1,
+      "slowMoversValue": 2000000
     },
     "outOfStock": [
       {
-        "variantId": "cm...", "productId": "cm...", "productName": "Phin nhôm số 1", "variantName": "Size M",
-        "sku": "PHIN-M", "stock": 0, "lowStockThreshold": 5, "price": 100000, "stockValue": 0, "avgCost": 60000, "stockCostValue": null, "lastSoldAt": null
+        "variantId": "cm...",
+        "productId": "cm...",
+        "productName": "Phin nhôm số 1",
+        "variantName": "Size M",
+        "sku": "PHIN-M",
+        "stock": 0,
+        "lowStockThreshold": 5,
+        "price": 100000,
+        "stockValue": 0,
+        "avgCost": 60000,
+        "stockCostValue": null,
+        "lastSoldAt": null
       }
     ],
     "lowStock": [],
@@ -2690,7 +2979,12 @@ Từ 0.17 (D-053). Hai endpoint chỉ ADMIN (`requireAdmin` ở cấp router: ch
 ```json
 {
   "data": {
-    "range": { "from": "2026-10-22", "to": "2026-11-20", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+    "range": {
+      "from": "2026-10-22",
+      "to": "2026-11-20",
+      "days": 30,
+      "timezone": "Asia/Ho_Chi_Minh"
+    },
     "previousRange": { "from": "2026-09-22", "to": "2026-10-21" },
     "sort": "revenue",
     "limit": 10,
@@ -2698,20 +2992,50 @@ Từ 0.17 (D-053). Hai endpoint chỉ ADMIN (`requireAdmin` ở cấp router: ch
       "ordersWithCoupon": { "current": 4, "previous": 2, "changePct": 100 },
       "ordersWithoutCoupon": { "current": 2, "previous": 1, "changePct": 100 },
       "couponRate": { "current": 0.6667, "previous": 0.6667, "changePts": 0 },
-      "aovWithCoupon": { "current": 187500, "previous": 90000, "changePct": 108.3 },
-      "aovWithoutCoupon": { "current": 200000, "previous": 50000, "changePct": 300 },
-      "totalDiscount": { "current": 95000, "previous": 18000, "changePct": 427.8 }
+      "aovWithCoupon": {
+        "current": 187500,
+        "previous": 90000,
+        "changePct": 108.3
+      },
+      "aovWithoutCoupon": {
+        "current": 200000,
+        "previous": 50000,
+        "changePct": 300
+      },
+      "totalDiscount": {
+        "current": 95000,
+        "previous": 18000,
+        "changePct": 427.8
+      }
     },
     "items": [
       {
-        "couponId": "cm...", "code": "KHAITRUONG10", "type": "PERCENT", "isActive": true, "deleted": false,
-        "uses": 2, "discount": 50000, "revenue": 500000, "aov": 250000,
-        "previousUses": 1, "previousRevenue": 100000, "changePct": 400
+        "couponId": "cm...",
+        "code": "KHAITRUONG10",
+        "type": "PERCENT",
+        "isActive": true,
+        "deleted": false,
+        "uses": 2,
+        "discount": 50000,
+        "revenue": 500000,
+        "aov": 250000,
+        "previousUses": 1,
+        "previousRevenue": 100000,
+        "changePct": 400
       },
       {
-        "couponId": null, "code": "GIAMNHE", "type": null, "isActive": null, "deleted": true,
-        "uses": 1, "discount": 15000, "revenue": 150000, "aov": 150000,
-        "previousUses": 0, "previousRevenue": 0, "changePct": null
+        "couponId": null,
+        "code": "GIAMNHE",
+        "type": null,
+        "isActive": null,
+        "deleted": true,
+        "uses": 1,
+        "discount": 15000,
+        "revenue": 150000,
+        "aov": 150000,
+        "previousUses": 0,
+        "previousRevenue": 0,
+        "changePct": null
       }
     ],
     "generatedAt": "2026-11-20T05:00:00.000Z"
@@ -2729,15 +3053,15 @@ Từ 0.17 (D-053). Hai endpoint chỉ ADMIN (`requireAdmin` ở cấp router: ch
 
 Trả file CSV thay vì JSON. `report` bắt buộc, một trong `overview | series | breakdown | top-products | top-customers | coupons | customers | operations | inventory`. **Mỗi báo cáo chỉ nhận đúng tham số của nó; tham số khác hoặc lặp -> 400 `VALIDATION_ERROR`** (chặt hơn các endpoint JSON, vì tham số được ghi vào audit):
 
-| report | tham số |
-| --- | --- |
-| `overview`, `series` | `from`, `to`, `granularity` (như §16.1; chỉ `series` dùng) |
-| `breakdown` | `dimension` (bắt buộc: `category\|brand\|paymentMethod\|shippingMethod\|province`), `from`, `to` |
-| `top-products` | `from`, `to`, `sort=revenue\|quantity` (mặc định `revenue`), `limit` 1..200 (mặc định 100) |
-| `top-customers` | `from`, `to`, `sort=revenue\|orders` (mặc định `revenue`), `limit` 1..200 (mặc định 100) |
-| `coupons` | `from`, `to`, `sort=revenue\|uses\|discount` (mặc định `revenue`), `limit` 1..200 (mặc định 100) |
-| `customers`, `operations` | `from`, `to` |
-| `inventory` | `list=outOfStock\|lowStock\|slowMovers` (bắt buộc), `slowDays` 7..365 (mặc định 30; chỉ ý nghĩa với `slowMovers`); không nhận `from`/`to`; tối đa 1000 dòng |
+| report                    | tham số                                                                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `overview`, `series`      | `from`, `to`, `granularity` (như §16.1; chỉ `series` dùng)                                                                                                  |
+| `breakdown`               | `dimension` (bắt buộc: `category\|brand\|paymentMethod\|shippingMethod\|province`), `from`, `to`                                                            |
+| `top-products`            | `from`, `to`, `sort=revenue\|quantity` (mặc định `revenue`), `limit` 1..200 (mặc định 100)                                                                  |
+| `top-customers`           | `from`, `to`, `sort=revenue\|orders` (mặc định `revenue`), `limit` 1..200 (mặc định 100)                                                                    |
+| `coupons`                 | `from`, `to`, `sort=revenue\|uses\|discount` (mặc định `revenue`), `limit` 1..200 (mặc định 100)                                                            |
+| `customers`, `operations` | `from`, `to`                                                                                                                                                |
+| `inventory`               | `list=outOfStock\|lowStock\|slowMovers` (bắt buộc), `slowDays` 7..365 (mặc định 30; chỉ ý nghĩa với `slowMovers`); không nhận `from`/`to`; tối đa 1000 dòng |
 
 - **Nguồn dữ liệu**: CHÍNH các hàm service của response JSON tương ứng (không có truy vấn thứ hai); chỉ khác `limit` (xuất tới 200 dòng, tồn kho tới 1000 dòng; response JSON hiện có không đổi). Số liệu CSV khớp JSON cùng tham số.
 - **Định dạng**: UTF-8 **có BOM** (`﻿`), phân tách dấu phẩy, xuống dòng CRLF (kể cả dòng cuối), RFC 4180 (trường chứa `,` `"` CR LF được bọc `"`, `"` nhân đôi). Tiền (VND) và số đếm là **số nguyên không định dạng** (ví dụ `1480000`); tỷ lệ là **phần trăm số thập phân dấu chấm** (ví dụ `16.7`, 2 chữ số thập phân tối đa); giờ 1 chữ số thập phân; giá trị `null` -> ô trống; ngày `YYYY-MM-DD`, thời điểm ISO 8601 UTC. Excel có locale thập phân dấu phẩy có thể cần Data > From Text/CSV để đọc số thập phân; số nguyên không bị ảnh hưởng.

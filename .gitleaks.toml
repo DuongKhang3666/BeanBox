@@ -54,9 +54,9 @@ paths = [
 regexes = ['''YmVhbmJveC1kZXYtdG90cC1rZXktbG9jYWxob3N0ISE=''']
 
 [[allowlists]]
-description = "Khóa TOTP giả của workflow CI (base64 của chuỗi ASCII ci-only-...)"
+description = "Khóa TOTP giả của workflow CI và script lint compose (base64 của chuỗi ASCII ci-only-...)"
 condition = "AND"
-paths = ['''^\.github/workflows/ci\.yml$''']
+paths = ['''^\.github/workflows/ci\.yml$''', '''^\.docker-lint/lint\.sh$''']
 regexes = ['''Y2ktb25seS10b3RwLWtleS0wMTIzNDU2Nzg5YWJjZGU=''']
 
 # Fixture test: chuỗi base32 giả "ABCDEF234567" làm secret otpauth (kiểm tra dựng URI), không phải bí mật thật.
@@ -79,3 +79,9 @@ regexes = [
   '''[Dd]emo-only-[A-Za-z0-9-]+''',
   '''ZGVtby1vbmx5LXRvdHAta2V5LTAxMjM0NTY3ODlhYmM=''',
 ]
+
+[[allowlists]]
+description = "Fixture fuzz API (D-095): khóa VNPay/Stripe giả, không bao giờ ra mạng (HTTP Stripe được thay bằng bản giả)"
+condition = "AND"
+paths = ['''^backend/tests/fuzz/apiFuzz\.fuzz\.ts$''']
+regexes = ['''fuzz-vnpay-secret-0123456789''', '''whsec_fuzz_0123456789''']

@@ -37,4 +37,8 @@ describe("next.config headers", () => {
       expect(v, page).toBe("no-referrer");
     }
   });
+
+  it("D-091 (PH-04): bộ tối ưu ảnh của Next không theo redirect khi tải ảnh gốc", () => {
+    expect(nextConfig.images?.maximumRedirects).toBe(0);
+  });
 });

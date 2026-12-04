@@ -16,8 +16,9 @@ const prisma = new PrismaClient({
 function requirePassword(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Thiếu biến môi trường ${name}`);
-  if (v.length < 8 || v.length > 72 || !/[A-Za-z]/.test(v) || !/\d/.test(v)) {
-    throw new Error(`${name} phải dài 8-72 ký tự, có cả chữ và số`);
+  // D-090: không còn quy tắc thành phần ký tự; production còn bị `seedGuard` chặn mật khẩu phổ biến.
+  if (v.length < 8 || v.length > 128) {
+    throw new Error(`${name} phải dài 8-128 ký tự`);
   }
   return v;
 }

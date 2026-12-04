@@ -122,6 +122,8 @@ openssl rand -hex 24     # POSTGRES_PASSWORD (chuỗi hex để không có ký t
 | `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL`                                             | Không        | Trống = URL sandbox mặc định và `${PUBLIC_URL}/thanh-toan/ket-qua?provider=vnpay`                                                                                                                                                                                                                                                                                            |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                        | Không        | Chỉ `sk_test_...`; có khóa thì bật Stripe. Webhook secret `whsec_...` (mục 5)                                                                                                                                                                                                                                                                                                |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`                                        | Không        | Captcha form liên hệ; phải có ĐỦ CẢ HAI hoặc để trống cả hai (mục 6)                                                                                                                                                                                                                                                                                                         |
+| `AUTH_AUDIT_RETENTION_DAYS`                                                         | Không        | Số ngày giữ sự kiện xác thực (`auth.*`: đăng nhập sai, khóa, đổi/đặt lại mật khẩu, dùng lại refresh token) trong nhật ký thao tác trước khi job hằng ngày xóa (D-089); mặc định 90, `0` = không xóa. Audit thao tác admin luôn được giữ |
+| `SESSION_ABSOLUTE_TTL`                                                              | Không        | Trần tuyệt đối của một phiên đăng nhập, dạng `<số>m|h|d` (D-091); mặc định `30d`. Hết trần thì refresh trả 401 và phải đăng nhập lại, dù phiên được dùng đều đặn |
 | `CONTACT_RETENTION_DAYS`                                                            | Không        | Số ngày giữ tin liên hệ đã xử lý/spam trước khi job xóa cứng (D-029); mặc định 365, `0` = tắt. Đổi khác 365 thì sửa trang chính sách bảo mật cho khớp                                                                                                                                                                                                                        |
 | `JOBS_ENABLED`                                                                      | Không        | Mặc định `true`: bật job nền dọn dẹp và hủy đơn quá hạn thanh toán. Chỉ đặt `false` khi chủ ý tắt (đơn `PENDING_PAYMENT` quá hạn sẽ không tự hủy, kho không tự hoàn)                                                                                                                                                                                                         |
 | `LOG_LEVEL`                                                                         | Không        | Mặc định `info`                                                                                                                                                                                                                                                                                                                                                              |
@@ -134,7 +136,7 @@ openssl rand -hex 24     # POSTGRES_PASSWORD (chuỗi hex để không có ký t
 | `EDGE_RATE_AUTH_PER_MIN`, `EDGE_RATE_API_PER_MIN`, `EDGE_RATE_WEB_PER_MIN`          | Không        | Rate limit ở Caddy theo IP (mặc định 30/300/600)                                                                                                                                                                                                                                                                                                                             |
 | `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`                                  | Không        | Xoay vòng backup cục bộ (mặc định 7 ngày) và chu kỳ của service `backup` (mặc định 86400 giây)                                                                                                                                                                                                                                                                               |
 | `BACKUP_ENV_FILE`                                                                   | Không        | Đường dẫn file cấu hình off-site/heartbeat nạp riêng vào service `backup`, mặc định `.env.backup` (gitignored, mẫu `.env.backup.example`). Các biến off-site (`BACKUP_REMOTE`, `RCLONE_CONFIG_*`, `BACKUP_AGE_RECIPIENTS`...) nằm ở đó, KHÔNG nằm trong `.env.production` (mục 11)                                                                                           |
-| `SEED_ADMIN_PASSWORD`, `SEED_STAFF_PASSWORD`, `SEED_CUSTOMER_PASSWORD`              | Chỉ khi seed | Mỗi mật khẩu >= 12 ký tự, có chữ và số, khác giá trị mẫu trong `backend/.env.example`                                                                                                                                                                                                                                                                                        |
+| `SEED_ADMIN_PASSWORD`, `SEED_STAFF_PASSWORD`, `SEED_CUSTOMER_PASSWORD`              | Chỉ khi seed | Mỗi mật khẩu >= 12 ký tự, không nằm trong danh sách mật khẩu phổ biến (D-090), khác giá trị mẫu trong `backend/.env.example`                                                                                                                                                                                                                                                                                        |
 
 Backend kiểm tra env bằng zod khi khởi động và DỪNG ngay (log nêu tên biến, không in giá trị) khi:
 
@@ -146,6 +148,8 @@ Backend kiểm tra env bằng zod khi khởi động và DỪNG ngay (log nêu t
 - `TRUST_PROXY=true` (compose đã đặt `uniquelocal`, không sửa), `VNPAY_PAYMENT_URL` không phải https, v.v.
 
 Ghi chú: service `backup` chỉ nhận biến từ `.env.backup` (tùy chọn, `env_file` với `required: false` nên cần Docker Compose >= 2.24) cộng với `PG*`, `BACKUP_RETENTION_DAYS` và `BACKUP_INTERVAL_SECONDS` do compose truyền; container này không thấy JWT hay secret khác của ứng dụng. Thiếu file `.env.backup` thì off-site tắt, không lỗi.
+
+Xoay khóa và secret: chu kỳ khuyến nghị, quy trình từng secret và tác động thật (đổi `JWT_ACCESS_SECRET` chỉ làm access token hết hạn sớm, đổi `TOTP_ENCRYPTION_KEY` buộc đăng ký lại 2FA) ở [security.md §2.6](security.md#26-vòng-đời-và-xoay-khóa-ph-10-v1111-d-096). Kiểm kê log và thời hạn giữ ở [security.md §2.7](security.md#27-kiểm-kê-log-v1611-d-096).
 
 Ghi chú: compose dùng cú pháp `${BIEN:?...}` nên thiếu biến bắt buộc (`PUBLIC_URL`, `SITE_ADDRESS`, `POSTGRES_*`, `JWT_ACCESS_SECRET`, `INTERNAL_API_SECRET`) sẽ báo lỗi ngay ở bước `docker compose` mà chưa chạy container nào.
 
@@ -196,7 +200,7 @@ Kết quả mong đợi của bước cuối: HTTP 200 với `{"data":{"status":
 
 ```bash
 # Đặt SEED_ADMIN_PASSWORD, SEED_STAFF_PASSWORD, SEED_CUSTOMER_PASSWORD trong .env.production
-# (>= 12 ký tự, có chữ và số, khác giá trị mẫu), service `seed` tự chờ backend healthy (backend đã migrate xong) rồi mới chạy
+# (>= 12 ký tự, không phổ biến, khác giá trị mẫu), service `seed` tự chờ backend healthy (backend đã migrate xong) rồi mới chạy
 docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm seed
 ```
 
@@ -225,7 +229,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f cad
 
 - Backend log JSON (pino) có trường `reqId`; Caddy log JSON truy cập có `request_id`. Caddy gửi `X-Request-Id` (UUID) lên upstream và backend dùng lại nó, nên lọc cùng một giá trị ở cả hai log để lần ra một request; chỉ response từ backend (`/api/v1/*`) có header `X-Request-Id`, trang HTML và `/healthz` do Caddy trả thì không.
 - Log truy cập của Caddy bỏ query string (token đặt lại mật khẩu, chữ ký VNPay nằm trong query) và không ghi cookie, `Authorization`, `X-Internal-Secret`, `Set-Cookie`.
-- Docker xoay vòng log theo driver `json-file`: tối đa 10 MB x 5 file mỗi service.
+- Docker xoay vòng log theo driver `json-file`: tối đa 10 MB x 5 file mỗi service. Log lỗi của backend không chứa dữ liệu người dùng (lỗi Prisma chỉ còn mã và cột, D-096).
 - Không có metrics/APM; stack này không tự cảnh báo (D-030). Cảnh báo khi site chết làm bằng uptime monitor đặt ở NGOÀI VPS, hướng dẫn và script kiểm tra ở [mục 16](#16-giám-sát-uptime).
 
 Lỗi do chính Caddy sinh ra ở `/api/v1/*` (vượt rate limit, body quá lớn, backend chưa sẵn sàng) trả JSON theo format lỗi chuẩn của `api-contract.md` §1: 429 `RATE_LIMITED` (giữ `Retry-After`), 413 `PAYLOAD_TOO_LARGE` ở `/api/v1/admin/uploads*` và `VALIDATION_ERROR` ở các path khác, 502/503/504 `SERVICE_UNAVAILABLE`.
@@ -429,6 +433,7 @@ Migration KHÔNG tự rollback. Nếu phiên bản mới đã áp migration làm
 | `docker compose` báo "Đặt ... trong .env.production"         | Thiếu biến bắt buộc, hoặc quên `--env-file .env.production`                                                   | Điền biến, luôn truyền `--env-file`                                                                                                                           |
 | Caddy không xin được chứng chỉ                               | DNS chưa trỏ đúng, cổng 80/443 bị firewall/nhà cung cấp chặn, `SITE_ADDRESS` sai, vượt giới hạn Let's Encrypt | `logs caddy` xem lỗi ACME; kiểm DNS và cổng; chờ rồi `up -d caddy`; không bấm khởi động lại liên tục                                                          |
 | 429 hàng loạt khi dùng Cloudflare proxy                      | Caddy thấy mọi kết nối cùng IP Cloudflare                                                                     | Bật `trusted_proxies` + `CF-Connecting-IP` (mục 3) hoặc tắt proxy (đám mây xám)                                                                               |
+| Container báo `Read-only file system` / `EROFS` / `operation not permitted` khi khởi động | Service bị siết (`read_only`, `cap_drop: ALL`) mà có đường ghi/file capability chưa khai báo | Xem mục 15, "Siết container" (D-092): `docker diff` để tìm chỗ ghi, thêm tmpfs/volume |
 | 502/503 ngay sau khi `up -d`                                 | Backend chưa `healthy` (đang migrate/khởi động) hoặc đã dừng vì env                                           | `ps` xem trạng thái, `logs backend`; chờ healthy. Với `/api/v1/*`, phản hồi lỗi từ Caddy là JSON `SERVICE_UNAVAILABLE`                                        |
 | Script `.sh` lỗi `\r: command not found` hoặc `no such file` | File bị chuyển CRLF khi checkout trên Windows                                                                 | `.gitattributes` ép `*.sh`, `Caddyfile`, `Dockerfile` về LF; checkout lại (`git add --renormalize .` rồi checkout) hoặc `sed -i 's/\r$//' deploy/backup/*.sh` |
 | Đăng nhập xong vẫn như chưa đăng nhập, cookie không lưu      | Truy cập qua HTTP thuần trong khi `COOKIE_SECURE=true` (cookie `Secure` chỉ lưu qua HTTPS)                    | Truy cập bằng HTTPS (kể cả chứng chỉ tự ký, mục 15). `COOKIE_SECURE=false` không dùng được ở production (backend không khởi động, D-045)                                                          |
@@ -467,7 +472,7 @@ sh deploy/monitoring/check.sh --insecure --min-tls-days 0 https://localhost:8443
 
 Ghi chú:
 
-- Container `caddy` chạy user `caddy` (uid 100), không phải root; healthcheck gọi admin API của Caddy ở `127.0.0.1:2019` bên trong container (không publish ra ngoài). Với `SITE_ADDRESS=localhost`, log có dòng `failed to install root certificate` vì user thường không ghi được kho tin cậy của container; vô hại, chỉ ảnh hưởng CA nội bộ khi thử cục bộ.
+- Container `caddy` chạy user `caddy` (uid 100), không phải root, không capability nào (D-092); healthcheck gọi admin API của Caddy ở `127.0.0.1:2019` bên trong container (không publish ra ngoài). Với `SITE_ADDRESS=localhost`, log có dòng `failed to install root certificate` vì user thường không ghi được kho tin cậy của container; vô hại, chỉ ảnh hưởng CA nội bộ khi thử cục bộ.
 - Nâng cấp từ bản Caddy chạy root: volume `caddy_data`/`caddy_config` cũ có thể thuộc root. Nếu log Caddy báo `permission denied` khi ghi `/data` hoặc `/config`, chown một lần: `docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user root --entrypoint chown caddy -R caddy:caddy /data /config`.
 - `SITE_ADDRESS=localhost` làm Caddy dùng CA nội bộ nên trình duyệt báo chứng chỉ không tin cậy và `curl` cần `-k`.
 - `HTTP_PORT`/`HTTPS_PORT` được truyền vào container và host map cùng số cổng (`8080:8080`, `8443:8443`), Caddyfile ghi cổng HTTPS vào địa chỉ site, nên `curl -sI http://localhost:8080/` trả 308 với `Location: https://localhost:8443/` và vào `http://localhost:8080` trong trình duyệt chuyển đúng sang 8443 (đã sửa lỗi M7 redirect bỏ mất cổng; lưu ý `https_port` của Caddy là cổng nội bộ nên không dùng cho việc này). Cổng khác 80/443 chỉ để thử cục bộ vì Let's Encrypt chỉ kiểm tra 80/443; ở production giữ mặc định. Đổi cổng thì chạy lại `up -d` để tạo lại container `caddy`.
@@ -478,6 +483,31 @@ Ghi chú:
 ### Demo một lệnh khác production
 
 `docker-compose.demo.yml` (D-066) chỉ để xem thử trên máy local: backend chạy `NODE_ENV=development` với cổng thanh toán giả, mật khẩu và secret công khai (`demo-only-...`), cookie không Secure, không HTTPS, Stripe/VNPay thật tắt. KHÔNG dùng làm môi trường thật hay đưa lên VPS; production dùng `docker-compose.prod.yml` (mục 7) với secret riêng.
+
+### Siết container (D-092)
+
+Mọi service của `docker-compose.prod.yml` và `docker-compose.demo.yml` (và `db`, `mailpit` của `docker-compose.yml`) chạy với `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `read_only: true` (neo `x-hardened` ở đầu file). Không service nào có `cap_add`. Rootfs chỉ đọc nên chỗ ghi được khai báo riêng:
+
+| Service | Chỗ ghi được | Ghi chú |
+| ------- | ------------ | ------- |
+| `db` | volume `pgdata`; tmpfs `/var/run/postgresql`, `/tmp` | chạy `user: postgres` (uid 999), không root nên không cần CHOWN/SETUID/SETGID/DAC_OVERRIDE/FOWNER |
+| `backend` | volume `uploads` (`/app/uploads`); tmpfs `/tmp` (64m prod) | sharp/libvips và tsx ghi tạm vào `/tmp` |
+| `frontend` | tmpfs `/app/.next/cache`, `/app/.next/server/route-cache`, `/tmp` | cache ảnh `next/image`, fetch cache và ISR; mất khi tạo lại container (chỉ làm chậm lần đầu) |
+| `caddy` | volume `caddy_data` (`/data`), `caddy_config` (`/config`); tmpfs `/tmp` | cổng 80/443 mở bằng `sysctls: net.ipv4.ip_unprivileged_port_start: 0`, không cần `NET_BIND_SERVICE` |
+| `backup` | bind `./backups`; tmpfs `/tmp` | chạy root nhưng không còn capability nào, kể cả DAC_OVERRIDE |
+| `seed`, `init` (demo) | tmpfs `/tmp` | tsx ghi cache biên dịch |
+| `mailpit` | tmpfs `/tmp` | chạy `65534:65534` |
+
+Gỡ lỗi khi container không ghi được:
+
+1. Log có `EROFS: read-only file system`, `Read-only file system` hoặc `ENOENT ... mkdir` (Next: `Failed to update prerender cache`): tìm chỗ nó ghi bằng cách chạy tạm container **không** `read_only` rồi xem `docker diff <container>` (cột `A`/`C` là thư mục đã thêm/đổi), sau đó thêm đúng thư mục đó vào `tmpfs:` (cache, tạm) hoặc `volumes:` (dữ liệu cần giữ). Đừng gỡ `read_only` ra khỏi service.
+2. `Permission denied` ở chỗ vốn ghi được (volume/bind): quyền thư mục không khớp user của container (backend `node` uid 1000, frontend `nextjs` uid 100, db `postgres` uid 999). Với `./backups` (service `backup` chạy root không có DAC_OVERRIDE): thư mục do Docker tự tạo thì ghi được; thư mục bạn tự tạo với user thường thì `sudo chown root:root backups` hoặc `chmod a+w backups`, không cấp `DAC_OVERRIDE`.
+3. `exec ...: operation not permitted` khi khởi động: binary có file capability (setcap) không chạy được dưới `cap_drop: ALL`. Gỡ capability khỏi file (`setcap -r`) như `deploy/caddy/Dockerfile`, hoặc chỉ khi không còn cách nào mới `cap_add` đúng capability đó và ghi lý do vào D-092.
+4. Caddy chạy riêng bằng `docker run` báo không bind được cổng 80/443: thêm `--sysctl net.ipv4.ip_unprivileged_port_start=0` hoặc dùng `HTTP_PORT`/`HTTPS_PORT` ≥ 1024.
+5. Postgres không khởi động với volume cũ: volume phải thuộc uid 999 (`docker run --rm -v <volume>:/d alpine ls -ln /d`). Volume tạo bởi ảnh Postgres khác (ví dụ alpine, uid 70) cần `chown -R 999:999` một lần.
+6. Kiểm cấu hình thực tế: `docker inspect <container> --format '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.ReadonlyRootfs}}'` phải ra `[ALL] [no-new-privileges:true] true`. CI kiểm tĩnh bằng `sh .docker-lint/lint.sh` (xem [`testing.md`](testing.md)).
+
+Giới hạn: tmpfs tính vào `mem_limit` của container (đã đặt trần `size=` nhỏ); profile `app` của `docker-compose.yml` (dev) chưa siết; chưa viết profile seccomp/AppArmor riêng.
 
 ## 16. Giám sát uptime
 

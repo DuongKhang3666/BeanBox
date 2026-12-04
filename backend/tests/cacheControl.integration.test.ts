@@ -31,7 +31,7 @@ describe('Cache-Control: no-store cho response riêng tư', () => {
   it('POST /auth/login sai thông tin (401) có no-store', async () => {
     const res = await request(app)
       .post(`${API}/auth/login`)
-      .send({ email: 'khong-co@example.test', password: 'Matkhau123' });
+      .send({ email: 'khong-co@example.test', password: 'Cafe-Dalat-Rang-26' });
     expect(res.status).toBe(401);
     expect(res.headers['cache-control']).toBe('no-store');
   });

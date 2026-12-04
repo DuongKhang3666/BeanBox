@@ -75,7 +75,10 @@ export async function fetchRasterImage(url: string | null | undefined): Promise<
   if (!url || !url.startsWith("/uploads/") || url.includes("..")) return null;
   const base = (process.env.API_INTERNAL_URL ?? "http://localhost:4000").replace(/\/$/, "");
   try {
-    const res = await fetch(`${base}${url}`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${base}${url}`, {
+      signal: AbortSignal.timeout(3000),
+      redirect: "error", // D-091 (PH-04): không theo redirect
+    });
     if (!res.ok) return null;
     const buf = new Uint8Array(await res.arrayBuffer());
     if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) return null;

@@ -88,7 +88,7 @@ export const forgotPassword = asyncHandler((req, res) => {
 });
 
 export const resetPassword = asyncHandler(async (req, res) => {
-  await service.resetPassword(req.body as ResetPasswordInput);
+  await service.resetPassword(req.body as ResetPasswordInput, clientContext(req));
   res.json({ data: { message: 'Đã đặt lại mật khẩu.' } });
 });
 
@@ -111,6 +111,11 @@ export const resendVerification = asyncHandler(async (req, res) => {
 
 export const changePassword = asyncHandler(async (req, res) => {
   const auth = req.auth!;
-  await service.changePassword(auth.userId, auth.sessionId, req.body as ChangePasswordInput);
+  await service.changePassword(
+    auth.userId,
+    auth.sessionId,
+    req.body as ChangePasswordInput,
+    clientContext(req),
+  );
   res.status(204).end();
 });

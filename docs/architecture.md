@@ -49,7 +49,7 @@ Internet ──► Caddy :80/:443 ──┬─ /api/v1/*, /uploads/* ───�
 
 Chi tiết triển khai và vận hành: [`deployment.md`](deployment.md).
 
-Entrypoint backend: `node dist/checkEnv.js` -> `prisma migrate deploy` -> `exec node dist/server.js` (env sai thì dừng trước khi áp migration, D-037). Caddy nhận cổng qua `HTTP_PORT`/`HTTPS_PORT` (mặc định 80/443; đổi chỉ để thử cục bộ). Backup: `pg_dump` + uploads cục bộ, tùy chọn đẩy off-site mã hóa age bằng rclone (D-038); uptime do monitor ngoài VPS kiểm (D-039, `deploy/monitoring/check.sh`).
+Entrypoint backend (`backend/docker-entrypoint.sh`): `node dist/checkEnv.js` -> `prisma migrate deploy` -> `exec node dist/server.js` (env sai thì dừng trước khi áp migration, D-037). Mọi container demo/prod chạy `cap_drop: [ALL]`, `no-new-privileges`, rootfs `read_only` với tmpfs/volume đúng chỗ ghi (D-092; chi tiết và cách gỡ lỗi ở `deployment.md`, mục "Siết container"). Ảnh tải lên qua `POST /admin/uploads` được giải mã và mã hóa lại bằng sharp trước khi ghi vào volume `uploads` (D-093). Caddy nhận cổng qua `HTTP_PORT`/`HTTPS_PORT` (mặc định 80/443; đổi chỉ để thử cục bộ). Backup: `pg_dump` + uploads cục bộ, tùy chọn đẩy off-site mã hóa age bằng rclone (D-038); uptime do monitor ngoài VPS kiểm (D-039, `deploy/monitoring/check.sh`).
 
 - Node >= 22 LTS, package manager `npm`. `frontend/` và `backend/` là hai project độc lập (không workspace, mỗi nơi có `package.json` + `package-lock.json` riêng).
 - Dev chạy bằng Docker Compose (Postgres bắt buộc; app tùy chọn). Email dev: Mailpit. Thanh toán: COD, VNPay sandbox, Stripe test.
@@ -73,8 +73,8 @@ BeanBox/
 │  ├─ src/
 │  │  ├─ generated/     # Prisma Client sinh bởi `npx prisma generate` (KHÔNG commit, D-036)
 │  │  ├─ config/        # env (zod-validated), constants; paths.ts (UPLOADS_DIR; AppOptions.uploadsDir cho test)
-│  │  ├─ lib/           # prisma client, logger (pino), errors (AppError), mailer, tokens, money, text (bỏ dấu), audit.ts (ghi AuditLog trong transaction, M4)
-│  │  ├─ middlewares/   # requestId, auth, requireRole, validate(zod), rateLimit, originCheck, errorHandler
+│  │  ├─ lib/           # prisma client, logger (pino, serializer lỗi `logSafe.ts` D-096), errors (AppError), mailer, tokens, money, text (bỏ dấu), audit.ts (ghi AuditLog trong transaction, M4)
+│  │  ├─ middlewares/   # requestId, auth, requireRole, validate(zod), rateLimit, originCheck, rejectNul (NUL -> 400, D-095), errorHandler
 │  │  └─ modules/<module>/{<module>.routes,.controller,.service,.schema}.ts
 │  │        # modules: health, catalog, auth, me, locations, cart, checkout, orders, admin (M4), payments (M5), reviews, wishlist (M6)
 │  │        # modules/admin/: orders, inventory, catalog (categories/brands), products (gồm variants, images, restore), uploads; một router duy nhất mount /admin
@@ -105,9 +105,9 @@ Quy tắc phân lớp backend: `routes` (khai báo + middleware) -> `controller`
 
 | Thành phần | Quyết định |
 |---|---|
-| Mật khẩu | argon2id; chính sách >= 8 ký tự, có chữ và số; tối đa 72 ký tự |
+| Mật khẩu | argon2id trên chuỗi chuẩn hóa NFKC; chính sách (D-090): 8 đến 128 ký tự, không quy tắc thành phần, chặn danh sách mật khẩu phổ biến (~3800 mục, offline) và mật khẩu trùng email; hash cũ vẫn đăng nhập được |
 | Access token | JWT 15 phút, thuật toán cố định HS256, claims `sub`, `role`, `sid` (= `familyId` của phiên refresh), `iat`, `exp`, `iss=beanbox-api`, `aud=beanbox-web`; gửi `Authorization: Bearer`; FE giữ **trong memory** (không localStorage). Mất khi reload -> FE gọi `POST /auth/refresh` lúc khởi động, nhưng chỉ khi từng đăng nhập: FE lưu cờ không nhạy cảm `bb_has_session` trong localStorage để quyết định |
-| Refresh token | Chuỗi ngẫu nhiên 32 byte (base64url), **không phải JWT**; DB lưu SHA-256 hash; hạn trượt 7 ngày (mỗi lần refresh cấp token mới hạn 7 ngày từ lúc refresh) |
+| Refresh token | Chuỗi ngẫu nhiên 32 byte (base64url), **không phải JWT**; DB lưu SHA-256 hash; hạn trượt 7 ngày (mỗi lần refresh cấp token mới hạn 7 ngày từ lúc refresh) nhưng chặn bởi trần tuyệt đối `SESSION_ABSOLUTE_TTL` (mặc định 30 ngày từ lúc đăng nhập, D-091) |
 | Cookie | `bb_rt`: httpOnly, `Secure` (prod), `SameSite=Strict`, `Path=/api/v1/auth` |
 | Rotation | Mỗi lần refresh: thu hồi token cũ (`revokedAt`, `replacedById`), cấp token mới cùng `familyId` |
 | Reuse detection | Dùng lại token đã thu hồi -> thu hồi **toàn bộ family** (đăng xuất thiết bị đó), trả 401 |
@@ -153,6 +153,7 @@ Quy tắc phân lớp backend: `routes` (khai báo + middleware) -> `controller`
   - Job dọn dẹp (M3): xóa giỏ guest không hoạt động > 30 ngày; xóa `RefreshToken`/`PasswordResetToken`/`EmailVerificationToken` đã hết hạn; xóa cứng `ContactMessage` có `status` `RESOLVED`/`SPAM` và `createdAt` cũ hơn `CONTACT_RETENTION_DAYS` ngày (D-029, mặc định 365, `0` = tắt). Chạy mỗi 60 phút, dùng `pg_try_advisory_xact_lock` để chỉ 1 instance chạy mỗi lượt; bật/tắt bằng env `JOBS_ENABLED` (mặc định `true`, luôn tắt khi `NODE_ENV=test`).
   - Job hết hạn thanh toán (M5, D-015): chạy mỗi 60 giây, advisory lock riêng, tối đa 50 đơn `PENDING_PAYMENT` có `expiresAt < now` mỗi lượt (kể cả `paymentStatus=FAILED`); mỗi đơn 1 transaction: `cancelOrderTx` (actor SYSTEM, hoàn kho, hoàn lượt mã), Payment `PENDING` -> `FAILED`; sau commit gửi email hủy và best-effort expire phiên Stripe (lỗi chỉ log). Cùng cờ `JOBS_ENABLED`.
   - Job hủy đơn COD khách vãng lai quá hạn xác nhận (D-057): chạy cùng nhịp 60 giây và dùng cùng advisory lock với job hết hạn thanh toán (chạy nối tiếp nhau); tối đa 50 đơn `PENDING`, `userId` null, COD, tạo trước `now - GUEST_COD_HOLD_HOURS` giờ mỗi lượt; mỗi đơn 1 transaction, `cancelOrderTx` actor `SYSTEM`, lý do `GUEST_COD_EXPIRE_REASON`, hoàn kho + hoàn lượt mã, gửi email trạng thái sau commit.
+- Job dọn audit xác thực (D-089): chạy sau khoảng 90 giây khi khởi động rồi mỗi 24 giờ, advisory lock riêng; xóa bản ghi `AuditLog` có `action` bắt đầu bằng `auth.` cũ hơn `AUTH_AUDIT_RETENTION_DAYS` ngày (mặc định 90, `0` = tắt); không bao giờ xóa audit thao tác admin. Cùng cờ `JOBS_ENABLED`, dừng êm theo D-079.
 - Job làm mới giá theo mốc sale (D-080): chạy 1 lần lúc khởi động rồi mỗi 10 phút, advisory lock riêng, tối đa 500 sản phẩm mỗi lượt; chỉ làm mới sản phẩm có `minPrice` khác giá hiệu lực tính từ biến thể (idempotent). Cùng cờ `JOBS_ENABLED`.
 - Tắt êm (D-079): `SIGTERM`/`SIGINT` và lỗi không bắt được đi qua một hàm tắt êm duy nhất (`lib/shutdown.ts`): ngừng nhận kết nối, đóng socket nhàn rỗi, `stopBackgroundJobs()` chờ lượt job đang chạy, đóng cả hai client Prisma rồi thoát (0 khi tín hiệu, 1 khi lỗi hoặc quá `SHUTDOWN_TIMEOUT_MS`); compose đặt `stop_grace_period: 30s`.
 - Email: Nodemailer (Mailpit khi dev); gửi sau commit, lỗi gửi mail không làm hỏng đơn (log + retry đơn giản). Từ M5 gửi cả email đổi trạng thái (`CONFIRMED`, `SHIPPING`, `DELIVERED`, `CANCELLED`, D-016; `api-contract.md` §13.9).
@@ -191,11 +192,13 @@ Quy tắc phân lớp backend: `routes` (khai báo + middleware) -> `controller`
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...`, tùy chọn; thiếu thì webhook trả 503, vẫn xác nhận qua `POST /payments/stripe/sync` |
 | `ORDER_RATE_LIMIT_PER_MIN`, `COUPON_RATE_LIMIT_PER_MIN`, `QUOTE_RATE_LIMIT_PER_MIN` | mặc định `10`, `10`, `30` (D-011, D-016); số nguyên dương |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | captcha form liên hệ (D-028); có ĐỦ cả hai mới bật, chỉ một trong hai thì backend không khởi động; trống = tắt |
+| `AUTH_AUDIT_RETENTION_DAYS` | mặc định `90` (0..3650); số ngày giữ sự kiện xác thực `auth.*` trong `AuditLog` trước khi job xóa; `0` = tắt (D-089) |
+| `SESSION_ABSOLUTE_TTL` | mặc định `30d` (`<số>m|h|d`); trần tuyệt đối của một phiên (chuỗi refresh token) tính từ lúc đăng nhập (D-091) |
 | `CONTACT_RETENTION_DAYS` | mặc định `365`; số ngày giữ tin liên hệ `RESOLVED`/`SPAM` trước khi job xóa cứng; `0` = tắt (D-029) |
 | `GUEST_COD_HOLD_HOURS`, `GUEST_COD_MAX_OPEN` | mặc định `48` (1..720) và `3` (1..100): hạn giữ kho và số đơn COD khách vãng lai đang chờ xác nhận tối đa theo SĐT/email (D-057) |
 | `DATABASE_POOL_MAX`, `ANALYTICS_POOL_MAX`, `ANALYTICS_STATEMENT_TIMEOUT_MS` | mặc định `10`, `4`, `15000` (1000..120000): pool chính, pool riêng cho analytics, `statement_timeout` của pool analytics (D-058) |
 | `SEED_ADMIN_PASSWORD`, `SEED_STAFF_PASSWORD`, `SEED_CUSTOMER_PASSWORD` | mật khẩu cho seed; mặc định seed từ chối chạy khi `NODE_ENV=production` |
-| `SEED_ALLOW_PRODUCTION` | `true` để cho phép seed ở production (D-031); khi đó cả 3 mật khẩu phải >= 12 ký tự, có chữ và số, khác giá trị mẫu |
+| `SEED_ALLOW_PRODUCTION` | `true` để cho phép seed ở production (D-031); khi đó cả 3 mật khẩu phải >= 12 ký tự, không nằm trong danh sách mật khẩu phổ biến (D-090), khác giá trị mẫu |
 | Biến compose production (`PUBLIC_URL`, `SITE_ADDRESS`, `ACME_EMAIL`, `HTTP_PORT`, `HTTPS_PORT`, `POSTGRES_*`, `EDGE_RATE_*`, `BACKUP_*`) | chỉ dùng ở `docker-compose.prod.yml` / `.env.production`; `PUBLIC_URL` được compose gán cho `WEB_APP_URL`, `FRONTEND_ORIGINS` và `NEXT_PUBLIC_SITE_URL` (nhúng lúc build frontend). Bảng đầy đủ: [`deployment.md`](deployment.md) §4. Cấu hình backup off-site (`BACKUP_REMOTE`, `RCLONE_CONFIG_*`, `BACKUP_AGE_RECIPIENTS`...) nằm riêng ở `.env.backup` (mẫu `.env.backup.example`, D-038), xem [`deployment.md`](deployment.md) §11 |
 
 Backend validate toàn bộ env bằng zod khi khởi động, thiếu/sai thì dừng ngay.

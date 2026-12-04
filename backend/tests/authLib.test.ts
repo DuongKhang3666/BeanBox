@@ -53,15 +53,16 @@ describe('normalizePhone', () => {
 
 describe('passwordSchema', () => {
   const ok = (s: string) => passwordSchema.safeParse(s).success;
-  it('biên độ dài 7/8/72/73', () => {
+  it('biên độ dài 7/8/128/129', () => {
     expect(ok('abcde1f')).toBe(false);
-    expect(ok('abcdef12')).toBe(true);
-    expect(ok('a1' + 'x'.repeat(70))).toBe(true);
-    expect(ok('a1' + 'x'.repeat(71))).toBe(false);
+    expect(ok('dalat-ab')).toBe(true);
+    expect(ok('x'.repeat(128))).toBe(true);
+    expect(ok('x'.repeat(129))).toBe(false);
   });
-  it('cần chữ và số', () => {
-    expect(ok('12345678')).toBe(false);
-    expect(ok('abcdefgh')).toBe(false);
+  it('không còn quy tắc thành phần ký tự (V6.2.5): chỉ chữ, chỉ số, cụm từ đều hợp lệ', () => {
+    expect(ok('zxqvbnmlkj')).toBe(true);
+    expect(ok('48271950')).toBe(true);
+    expect(ok('chúng tôi yêu hạt cà phê')).toBe(true);
   });
   it('chữ có dấu tiếng Việt tính là chữ', () => {
     expect(ok('ếếếếếếế1')).toBe(true);
@@ -70,9 +71,9 @@ describe('passwordSchema', () => {
 
 describe('password hash', () => {
   it('hash/verify đúng, sai, và hash lỗi định dạng không ném', async () => {
-    const h = await hashPassword('Matkhau123');
+    const h = await hashPassword('Cafe-Dalat-Rang-26');
     expect(h.startsWith('$argon2id$')).toBe(true);
-    expect(await verifyPassword(h, 'Matkhau123')).toBe(true);
+    expect(await verifyPassword(h, 'Cafe-Dalat-Rang-26')).toBe(true);
     expect(await verifyPassword(h, 'sai')).toBe(false);
     expect(await verifyPassword('not-a-hash', 'x')).toBe(false);
     await expect(verifyDummyPassword('x')).resolves.toBeUndefined();

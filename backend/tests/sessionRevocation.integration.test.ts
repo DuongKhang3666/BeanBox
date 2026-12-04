@@ -21,7 +21,7 @@ import {
 
 // B2: access token gắn với phiên (sid = familyId); thu hồi phiên có hiệu lực ngay.
 const app = createApp({ generalRateLimit: 100_000, authRateLimit: 100_000 });
-const NEW_PW = 'MatkhauMoi456';
+const NEW_PW = 'Arabica-Moi-456';
 const em = (k: string) => emailOf(`s-${k}`);
 
 const cleanup = () => prisma.user.deleteMany({ where: { email: { startsWith: `${PREFIX}s-` } } });

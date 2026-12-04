@@ -5,8 +5,10 @@ import {
   buildSmtpTransportOptions,
   deliverWithRetry,
   isTransientMailError,
+  maskEmails,
   sendMailInBackground,
   setMailer,
+  summarizeMailError,
   testOutbox,
   type MailMessage,
 } from '../src/lib/mailer.js';
@@ -195,6 +197,46 @@ describe('deliverWithRetry', () => {
     for (const secret of ['NOI-DUNG-BI-MAT', 'TOKEN-BI-MAT', 'dat-lai-mat-khau', 'khach@example']) {
       expect(logged).not.toContain(secret);
     }
+  });
+
+  it('PH-05: lỗi nodemailer có địa chỉ người nhận (message, response, rejected) không vào log', async () => {
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const err = Object.assign(
+      new Error('Recipient address rejected: <nguoi.nhan@example.test> (khach.hang@example.test)'),
+      {
+        code: 'EENVELOPE',
+        responseCode: 550,
+        command: 'RCPT TO',
+        response: '550 5.1.1 <nguoi.nhan@example.test>: Recipient address rejected',
+        rejected: ['nguoi.nhan@example.test'],
+        envelope: { from: 'no-reply@beanbox.local', to: ['nguoi.nhan@example.test'] },
+      },
+    );
+    setMailer({ send: () => Promise.reject(err) });
+    await deliverWithRetry(MSG, { kind: 'contact' }, { delay: noWait() });
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    const payload = errorLog.mock.calls[0]![0] as { err: Record<string, unknown> };
+    expect(payload.err).toEqual({
+      name: 'Error',
+      code: 'EENVELOPE',
+      responseCode: 550,
+      command: 'RCPT TO',
+      message: 'Recipient address rejected: <[email]> ([email])',
+    });
+    const logged = JSON.stringify(errorLog.mock.calls);
+    for (const pii of ['nguoi.nhan', 'khach.hang', 'example.test', 'no-reply']) {
+      expect(logged).not.toContain(pii);
+    }
+  });
+
+  it('PH-05: maskEmails và summarizeMailError với giá trị không phải Error', () => {
+    expect(maskEmails('gửi tới a.b+c@x.co.uk và d@e.f xong')).toBe(
+      'gửi tới [email] và [email] xong',
+    );
+    expect(maskEmails('không có địa chỉ')).toBe('không có địa chỉ');
+    expect(summarizeMailError('lỗi lạ x@y.z')).toEqual({ message: 'lỗi lạ [email]' });
+    expect(summarizeMailError(undefined)).toEqual({ message: 'undefined' });
+    expect(summarizeMailError({ code: 'ETIMEDOUT' })).toEqual({ code: 'ETIMEDOUT', message: '' });
   });
 
   it('send ném đồng bộ cũng được xử lý như lỗi (không ném ra ngoài)', async () => {

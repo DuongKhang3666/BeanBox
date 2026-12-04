@@ -1,10 +1,24 @@
 # Dev thường chỉ cần: docker compose up -d db mailpit
 # Chạy cả backend + frontend trong container: docker compose --profile app up -d --build
 # (đặt JWT_ACCESS_SECRET và INTERNAL_API_SECRET, >= 32 ký tự, trong .env ở thư mục gốc hoặc môi trường shell)
+# D-092: db và mailpit được siết (bỏ mọi capability, cấm leo quyền, rootfs chỉ đọc). Profile `app` (backend/frontend
+# chạy trong container) là đường phụ chỉ để thử nhanh, chưa siết: dùng docker-compose.demo.yml hoặc prod để có bản siết.
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  read_only: true
+
 services:
   db:
+    <<: *hardened
     image: postgres:17
     restart: unless-stopped
+    # Chạy thẳng bằng user postgres (uid 999) nên không cần cap_add nào; volume pgdata cũ (do entrypoint root tạo)
+    # đã thuộc uid 999. Ghi chỉ ở pgdata + tmpfs.
+    user: postgres
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/run/postgresql:size=4m,mode=1777
     # /dev/shm mặc định 64MB: truy vấn phân tích chạy song song (parallel hash join) hết bộ nhớ chia sẻ
     # với dữ liệu lớn và lỗi "could not resize shared memory segment" (D-054).
     shm_size: 256mb
@@ -25,8 +39,12 @@ services:
       retries: 10
 
   mailpit:
+    <<: *hardened
     image: axllent/mailpit:latest
     restart: unless-stopped
+    user: '65534:65534' # nghe cổng cao 1025/8025, không cần root
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     ports:
       - '127.0.0.1:1025:1025' # SMTP
       - '127.0.0.1:8025:8025' # Web UI

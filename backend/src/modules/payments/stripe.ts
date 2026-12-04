@@ -52,6 +52,7 @@ export function createFetchStripeHttp(
         },
         ...(method === 'POST' ? { body: new URLSearchParams(form ?? {}).toString() } : {}),
         signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'error', // D-091 (PH-04): không theo redirect (V15.3.2), tránh gửi Bearer tới nơi khác
       });
       let json: unknown = null;
       try {

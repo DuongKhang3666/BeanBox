@@ -38,6 +38,14 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     return;
   }
 
+  // D-095: Express ném URIError khi tham số đường dẫn mã hóa % sai (vd. '/x/%E0%A4%A') -> 400, không phải 500.
+  if (err instanceof URIError) {
+    res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Đường dẫn không hợp lệ' },
+    });
+    return;
+  }
+
   // Lỗi từ body-parser (JSON sai, quá lớn)
   const e = err as { type?: string };
   if (e.type === 'entity.parse.failed') {

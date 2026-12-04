@@ -1,9 +1,11 @@
 /** Validate phía client, mirror quy tắc server (docs/api-contract.md §1, §5). Server vẫn là nguồn quyết định. */
 
 export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 72;
+/** D-090: khớp backend (`PASSWORD_MAX_LENGTH`). Argon2 không bị giới hạn 72 byte như bcrypt. */
+export const PASSWORD_MAX = 128;
 // nosemgrep: node_password -- chuỗi gợi ý hiển thị cho người dùng, không phải mật khẩu
-export const PASSWORD_HINT = "Từ 8 đến 72 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.";
+export const PASSWORD_HINT =
+  "Từ 8 ký tự trở lên. Nên dùng một cụm từ dài, dễ nhớ; tránh mật khẩu phổ biến hoặc trùng email.";
 export const EMAIL_MAX = 254;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -25,12 +27,14 @@ export function validateRequiredPassword(value: string): string | null {
   return value ? null : "Vui lòng nhập mật khẩu";
 }
 
+/**
+ * Mật khẩu mới (ASVS V6.2.5: không quy tắc thành phần). Client chỉ kiểm độ dài; danh sách mật khẩu phổ
+ * biến và "trùng email" do server kiểm (D-090) và hiện lại ở đúng field qua `mapAuthError`.
+ */
 export function validatePassword(value: string): string | null {
   if (!value) return "Vui lòng nhập mật khẩu";
   if (value.length < PASSWORD_MIN) return `Mật khẩu tối thiểu ${PASSWORD_MIN} ký tự`;
   if (value.length > PASSWORD_MAX) return `Mật khẩu tối đa ${PASSWORD_MAX} ký tự`;
-  if (!/\p{L}/u.test(value)) return "Mật khẩu cần có ít nhất 1 chữ cái";
-  if (!/\d/.test(value)) return "Mật khẩu cần có ít nhất 1 chữ số";
   return null;
 }
 

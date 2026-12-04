@@ -72,6 +72,8 @@ const nextConfig: NextConfig = {
     remotePatterns: backendPattern ? [backendPattern] : [],
     // Ảnh tải lên cũng truy cập được same-origin qua /uploads (rewrites)
     localPatterns: [{ pathname: "/uploads/**" }, { pathname: "/**" }],
+    // D-091 (PH-04, V15.3.2): bộ tối ưu ảnh của Next không theo redirect khi tải ảnh gốc (mặc định 3).
+    maximumRedirects: 0,
   },
 };
 

@@ -20,7 +20,7 @@ import {
 } from './authHelpers.js';
 
 const app = createApp({ generalRateLimit: 100_000, authRateLimit: 100_000 });
-const NEW_PW = 'MatkhauMoi456';
+const NEW_PW = 'Arabica-Moi-456';
 
 const cleanup = () => prisma.user.deleteMany({ where: { email: { startsWith: `${PREFIX}r-` } } });
 beforeAll(cleanup);
