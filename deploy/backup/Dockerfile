@@ -5,7 +5,7 @@
 # - age: cài từ apt của Debian (không ghim; xem bản bằng `docker run --rm --entrypoint sh <image> -c "rclone version; age --version"`).
 
 # ---- Stage tải rclone (dùng postgres:17 để chung cache lớp với stage cuối) ----
-FROM postgres:17 AS rclone-fetch
+FROM postgres:19 AS rclone-fetch
 ARG RCLONE_VERSION=1.76.0
 ARG RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
 ARG RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
@@ -28,7 +28,7 @@ RUN set -eu; \
     chmod 0755 /tmp/out/rclone
 
 # ---- Stage cuối ----
-FROM postgres:17
+FROM postgres:19
 RUN apt-get update \
     && apt-get install -y --no-install-recommends age curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
